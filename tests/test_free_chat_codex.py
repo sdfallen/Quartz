@@ -562,6 +562,71 @@ class ClosedTests(ChannelBase):
             with self.assertRaises(AccountChatError):
                 resolve_codex_target(cmd_file)
 
+    def test_fides_20261128_account_selector_skips_desktop_alpha_and_stays_closed_on_feature_failure(self):
+        """Fides 20261128-fides-chatgpt-preflight:
+        1) When Workspace default is Desktop alpha cache alongside a SpeS-managed stable binary,
+           Free Chat inspects ONLY the managed candidate (0 calls to Desktop alpha).
+        2) When the compatible binary exists but fails feature checks (e.g. unified_exec=true),
+           the channel stays closed with its exact visible reason.
+        3) When ONLY Desktop alpha exists, installed() is False and 0 CLI calls are made.
+        """
+        from core.free_chat_codex import account_codex_candidates
+
+        root = Path(self.tmp.name)
+        fake_local = root / "LocalAppData"
+        alpha_exe = fake_local / "OpenAI" / "Codex" / "bin" / "05cc0fd428644ef6" / "codex.exe"
+        alpha_exe.parent.mkdir(parents=True)
+        alpha_exe.write_bytes(b"MZ-desktop-alpha-0.171")
+
+        managed_dir = root / "QuartzBin"
+        managed_dir.mkdir()
+        managed_exe = managed_dir / "codex.exe"
+        managed_exe.write_bytes(b"MZ-managed-0.163.0")
+
+        self.runtime.executable = str(alpha_exe)
+        cands = account_codex_candidates(
+            self.runtime,
+            managed_dir=managed_dir,
+            app_dir=root / "EmptyApp",
+            which_fn=lambda _n: None,
+            localappdata=str(fake_local),
+        )
+        self.assertEqual([Path(c) for c in cands], [managed_exe])
+
+        # Scenario 1: Desktop alpha as runtime.executable + managed 0.163.0 candidate -> ONLY managed is probed.
+        self.account._candidates = lambda rt: account_codex_candidates(
+            rt, managed_dir=managed_dir, app_dir=root / "EmptyApp",
+            which_fn=lambda _n: None, localappdata=str(fake_local),
+        )
+        self.cli.calls.clear()
+        state_ok = self.account.check()
+        self.assertTrue(state_ok["installed"])
+        self.assertTrue(state_ok["chatgpt"])
+        self.assertIn(sha256_bytes(b"MZ-managed-0.163.0"), state_ok["receipt"])
+        self.assertTrue(self.cli.calls)
+        self.assertTrue(all(Path(c["exe"]) == managed_exe for c in self.cli.calls))
+        self.assertFalse(any(Path(c["exe"]) == alpha_exe for c in self.cli.calls))
+
+        # Scenario 2: Compatible 0.163.0 binary exists, but unified_exec stays true -> stays CLOSED with visible reason.
+        self.cli.calls.clear()
+        self.cli.features = feature_table({"unified_exec": True})
+        state_closed = self.account.check()
+        self.assertTrue(state_closed["installed"])
+        self.assertFalse(state_closed["chatgpt"])
+        self.assertEqual(state_closed["receipt"], "")
+        self.assertIn("unified_exec", state_closed["reason"])
+        self.assertTrue(all(Path(c["exe"]) == managed_exe for c in self.cli.calls))
+
+        # Scenario 3: Only Desktop alpha exists -> installed() is False, 0 CLI calls.
+        managed_exe.unlink()
+        self.cli.calls.clear()
+        self.assertFalse(self.account.installed())
+        state_none = self.account.check()
+        self.assertFalse(state_none["installed"])
+        self.assertFalse(state_none["chatgpt"])
+        self.assertIn("masaüstü önbelleği", state_none["reason"])
+        self.assertEqual(self.cli.calls, [])
+
 
 class TurnTests(ChannelBase):
     def setUp(self):

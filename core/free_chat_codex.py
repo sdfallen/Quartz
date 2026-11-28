@@ -433,9 +433,73 @@ def resolve_codex_target(executable, *, system: str | None = None, machine: str 
     return {"executable": str(binary), "sha256": binary_sha, "chain_sha256": combined.hexdigest()}
 
 
+def _is_desktop_cache_path(path, *, localappdata: str | None = None) -> bool:
+    """True for OpenAI Codex Desktop's alpha binary cache (`%LOCALAPPDATA%\\OpenAI\\Codex\\bin\\...`)."""
+    if not path:
+        return False
+    norm = os.path.normcase(os.path.abspath(str(path)))
+    base = localappdata if localappdata is not None else os.environ.get("LOCALAPPDATA", "")
+    if base:
+        cache_root = os.path.normcase(os.path.abspath(str(Path(base) / "OpenAI" / "Codex" / "bin")))
+        if norm == cache_root or norm.startswith(cache_root + os.sep):
+            return True
+    parts = [p.lower() for p in Path(norm).parts]
+    for idx in range(len(parts) - 2):
+        if parts[idx : idx + 3] == ["openai", "codex", "bin"]:
+            return True
+    return False
+
+
+def account_codex_candidates(runtime=None, *, explicit: str | None = None, managed_dir: Path | None = None,
+                             app_dir: Path | None = None, which_fn=shutil.which,
+                             localappdata: str | None = None) -> list[str]:
+    """Free-Chat-only Codex candidate list (Fides 20261128).
+
+    Never alters Workspace's `resolve_cli("codex")` order and never auto-selects Codex Desktop's
+    alpha binary cache as a Free Chat candidate.
+    """
+    override = explicit if explicit is not None else os.getenv("QUARTZ_ACCOUNT_CODEX_PATH")
+    if override and str(override).strip():
+        return [str(override).strip()]
+    rt_exe = getattr(runtime, "executable", None) if runtime is not None else None
+    if rt_exe and not _is_desktop_cache_path(rt_exe, localappdata=localappdata):
+        return [str(rt_exe)]
+    from core.atomic_json import load_json
+    from core.cli_installer import app_root, managed_root
+    managed = Path(managed_dir) if managed_dir is not None else managed_root()
+    app = Path(app_dir) if app_dir is not None else app_root()
+    manifest = load_json(managed / "installed.json", {})
+    raw_list: list = [manifest.get("codex", {}).get("executable")]
+    for folder in (app / "bin", managed):
+        raw_list += [folder / ("codex" + suffix) for suffix in (".exe", ".cmd", "")]
+    if which_fn is not None:
+        for suffix in (".exe", ".cmd", ""):
+            raw_list.append(which_fn("codex" + suffix))
+    found: list[str] = []
+    seen: set[str] = set()
+    for item in raw_list:
+        if not item:
+            continue
+        text = str(item)
+        if _is_desktop_cache_path(text, localappdata=localappdata):
+            continue
+        p = Path(text)
+        try:
+            if not (os.path.lexists(p) and p.is_file()):
+                continue
+        except OSError:
+            continue
+        key = os.path.normcase(os.path.abspath(text))
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append(text)
+    return found
+
+
 class CodexAccountChannel:
     def __init__(self, runtime_getter, base: Path, clock=time.monotonic, sleep=time.sleep, run=None,
-                 environment=None):
+                 environment=None, candidates=None):
         self._runtime = runtime_getter  # () -> CodexRuntime or None
         self.base = Path(base)
         self.home = self.base / "codex-home"
@@ -443,6 +507,7 @@ class CodexAccountChannel:
         self.clock, self.sleep = clock, sleep
         self._run = run
         self._environment = environment
+        self._candidates = candidates        # optional (runtime) -> list[str] for tests
         self._lock = threading.Lock()        # one turn, one sign-in, one settle at a time
         self._state_lock = threading.Lock()  # passive status never waits for the turn
         self._pending = None                 # {"run_id", "room"} until its exit is confirmed
@@ -451,6 +516,14 @@ class CodexAccountChannel:
                       "receipt": ""}
 
     # ── passive state ────────────────────────────────────────────────────────────
+    def _candidate_paths(self, runtime) -> list[str]:
+        if runtime is None:
+            return []
+        if self._candidates is not None:
+            raw = self._candidates(runtime)
+            return [str(p) for p in raw if p and not _is_desktop_cache_path(p)]
+        return account_codex_candidates(runtime)
+
     def last(self) -> dict:
         with self._state_lock:
             state = dict(self._last)
@@ -459,8 +532,7 @@ class CodexAccountChannel:
             return state
 
     def installed(self) -> bool:
-        runtime = self._runtime()
-        return bool(runtime is not None and getattr(runtime, "executable", None))
+        return bool(self._candidate_paths(self._runtime()))
 
     def _remember(self, **values):
         with self._state_lock:
@@ -502,19 +574,42 @@ class CodexAccountChannel:
         problem = roots_problem(self.base, self.home, self.rooms, require_home=require_home)
         if problem:
             raise AccountChatError("closed:" + problem)
-        target = resolve_codex_target(getattr(runtime, "executable", None))
+        paths = self._candidate_paths(runtime)
+        if not paths:
+            raise AccountChatError("closed:uyumlu Codex sürümü bulunamadı")
         if not require_home and not os.path.lexists(self.home):
             self.home.mkdir(parents=True, exist_ok=True)
             problem = roots_problem(self.base, self.home, self.rooms, require_home=True)
             if problem:
                 raise AccountChatError("closed:" + problem)
-        binary = target["executable"]
-        code, out, _err = self._call(binary, ["--version"])
-        version = out.strip()
-        if code != 0 or version not in SUPPORTED_CLI:
-            raise AccountChatError("closed:desteklenmeyen Codex sürümü")
-        receipt = (f"{os.path.normcase(binary)}|{target['sha256']}|{target['chain_sha256']}|"
-                   f"{version}|{PROFILE_VERSION}")
+        selected_target = None
+        selected_version = ""
+        last_error: AccountChatError | None = None
+        for idx, cand in enumerate(paths):
+            more = idx + 1 < len(paths)
+            try:
+                target = resolve_codex_target(cand)
+            except AccountChatError as exc:
+                last_error = exc
+                if more:
+                    continue
+                raise
+            binary = target["executable"]
+            code, out, _err = self._call(binary, ["--version"])
+            version = out.strip()
+            if code != 0 or version not in SUPPORTED_CLI:
+                last_error = AccountChatError("closed:desteklenmeyen Codex sürümü")
+                if more:
+                    continue
+                raise last_error
+            selected_target = target
+            selected_version = version
+            break
+        if selected_target is None:
+            raise (last_error or AccountChatError("closed:uyumlu Codex sürümü bulunamadı"))
+        binary = selected_target["executable"]
+        receipt = (f"{os.path.normcase(binary)}|{selected_target['sha256']}|{selected_target['chain_sha256']}|"
+                   f"{selected_version}|{PROFILE_VERSION}")
         code, out, _err = self._call(binary, ["mcp", "list", "--json"])
         try:
             servers = json.loads(out)
@@ -529,13 +624,16 @@ class CodexAccountChannel:
         problem = home_problem(self.home)
         if problem:
             raise AccountChatError("closed:" + problem)
-        return receipt, target
+        return receipt, selected_target
 
     def _gate_locked(self, runtime) -> tuple[dict, dict | None]:
         """The full opening gate, fresh (D2-3, P1-1..P1-3). Never starts a model call."""
         state = {"installed": False, "chatgpt": False, "checked": time.time(), "reason": "", "receipt": ""}
-        if runtime is None or not getattr(runtime, "executable", None):
-            state["reason"] = "Codex kurulu değil"
+        paths = self._candidate_paths(runtime)
+        if not paths:
+            rt_exe = getattr(runtime, "executable", None) if runtime is not None else None
+            state["reason"] = ("uyumlu Codex sürümü bulunamadı (masaüstü önbelleği kullanılmaz)"
+                               if rt_exe and _is_desktop_cache_path(rt_exe) else "Codex kurulu değil")
             return state, None
         state["installed"] = True
         try:
@@ -578,7 +676,7 @@ class CodexAccountChannel:
         """
         runtime = self._runtime()
         self._find_late_install(runtime)
-        if runtime is None or not getattr(runtime, "executable", None):
+        if not self._candidate_paths(runtime):
             raise AccountChatError("closed:Codex kurulu değil")
         if not self._lock.acquire(blocking=False):
             raise AccountChatError("busy")
