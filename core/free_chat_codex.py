@@ -453,28 +453,43 @@ def _is_desktop_cache_path(path, *, localappdata: str | None = None) -> bool:
 def account_codex_candidates(runtime=None, *, explicit: str | None = None, managed_dir: Path | None = None,
                              app_dir: Path | None = None, which_fn=shutil.which,
                              localappdata: str | None = None) -> list[str]:
-    """Free-Chat-only Codex candidate list (Fides 20261128).
+    """Free-Chat-only Codex candidate list (Fides 20261128, S1/S2).
 
     Never alters Workspace's `resolve_cli("codex")` order and never auto-selects Codex Desktop's
-    alpha binary cache as a Free Chat candidate.
+    alpha binary cache as a Free Chat candidate. An explicit `QUARTZ_ACCOUNT_CODEX_PATH` stays
+    the sole candidate; otherwise a non-Desktop Workspace executable is tried first, followed by
+    SpeS-managed and non-Desktop PATH candidates so a stale/incompatible Workspace binary never
+    shadows a managed compatible CLI.
     """
     override = explicit if explicit is not None else os.getenv("QUARTZ_ACCOUNT_CODEX_PATH")
     if override and str(override).strip():
         return [str(override).strip()]
-    rt_exe = getattr(runtime, "executable", None) if runtime is not None else None
-    if rt_exe and not _is_desktop_cache_path(rt_exe, localappdata=localappdata):
-        return [str(rt_exe)]
     from core.atomic_json import load_json
     from core.cli_installer import app_root, managed_root
     managed = Path(managed_dir) if managed_dir is not None else managed_root()
     app = Path(app_dir) if app_dir is not None else app_root()
-    manifest = load_json(managed / "installed.json", {})
-    raw_list: list = [manifest.get("codex", {}).get("executable")]
+    raw_list: list = []
+    rt_exe = getattr(runtime, "executable", None) if runtime is not None else None
+    if rt_exe and not _is_desktop_cache_path(rt_exe, localappdata=localappdata):
+        raw_list.append(str(rt_exe))
+    try:
+        manifest = load_json(managed / "installed.json", {})
+    except Exception:
+        manifest = {}
+    if isinstance(manifest, dict):
+        codex_meta = manifest.get("codex")
+        if isinstance(codex_meta, dict):
+            manifest_exe = codex_meta.get("executable")
+            if isinstance(manifest_exe, str) and manifest_exe.strip():
+                raw_list.append(manifest_exe.strip())
     for folder in (app / "bin", managed):
         raw_list += [folder / ("codex" + suffix) for suffix in (".exe", ".cmd", "")]
     if which_fn is not None:
         for suffix in (".exe", ".cmd", ""):
-            raw_list.append(which_fn("codex" + suffix))
+            try:
+                raw_list.append(which_fn("codex" + suffix))
+            except Exception:
+                pass
     found: list[str] = []
     seen: set[str] = set()
     for item in raw_list:
@@ -519,10 +534,13 @@ class CodexAccountChannel:
     def _candidate_paths(self, runtime) -> list[str]:
         if runtime is None:
             return []
-        if self._candidates is not None:
-            raw = self._candidates(runtime)
-            return [str(p) for p in raw if p and not _is_desktop_cache_path(p)]
-        return account_codex_candidates(runtime)
+        try:
+            if self._candidates is not None:
+                raw = self._candidates(runtime)
+                return [str(p) for p in raw if p and not _is_desktop_cache_path(p)]
+            return account_codex_candidates(runtime)
+        except Exception:
+            return []
 
     def last(self) -> dict:
         with self._state_lock:
@@ -532,7 +550,10 @@ class CodexAccountChannel:
             return state
 
     def installed(self) -> bool:
-        return bool(self._candidate_paths(self._runtime()))
+        try:
+            return bool(self._candidate_paths(self._runtime()))
+        except Exception:
+            return False
 
     def _remember(self, **values):
         with self._state_lock:
@@ -595,7 +616,13 @@ class CodexAccountChannel:
                     continue
                 raise
             binary = target["executable"]
-            code, out, _err = self._call(binary, ["--version"])
+            try:
+                code, out, _err = self._call(binary, ["--version"])
+            except Exception:
+                last_error = AccountChatError("closed:Codex sürümü okunamadı")
+                if more:
+                    continue
+                raise last_error
             version = out.strip()
             if code != 0 or version not in SUPPORTED_CLI:
                 last_error = AccountChatError("closed:desteklenmeyen Codex sürümü")

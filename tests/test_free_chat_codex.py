@@ -307,9 +307,11 @@ class GateFixture(unittest.TestCase):
         self.runtime = FakeRuntime(exe)
         self.cli = FakeCli(self.base / "codex-home")
         self.clock = Clock()
-        self.account = CodexAccountChannel(lambda: self.runtime, self.base, clock=self.clock, sleep=self.clock.sleep,
-                                           run=self.cli, environment=lambda: {"OPENAI_API_KEY": "sk", "PATH": "p",
-                                                                              "CODEX_HOME": "C:/ortak"})
+        self.account = CodexAccountChannel(
+            lambda: self.runtime, self.base, clock=self.clock, sleep=self.clock.sleep,
+            run=self.cli, environment=lambda: {"OPENAI_API_KEY": "sk", "PATH": "p", "CODEX_HOME": "C:/ortak"},
+            candidates=lambda rt: ([str(rt.executable)] if getattr(rt, "executable", None) else []),
+        )
         (self.base / "codex-home").mkdir()
         (self.base / "codex-home" / "auth.json").write_text("{}", encoding="utf-8")
 
@@ -626,6 +628,96 @@ class ClosedTests(ChannelBase):
         self.assertFalse(state_none["chatgpt"])
         self.assertIn("masaüstü önbelleği", state_none["reason"])
         self.assertEqual(self.cli.calls, [])
+
+    def test_fides_s1_ordinary_workspace_binary_never_shadows_managed_candidate(self):
+        """Fides S1 (20261128): an incompatible or failing non-Desktop Workspace exe falls through to managed CLI."""
+        from core.free_chat_codex import account_codex_candidates
+
+        root = Path(self.tmp.name)
+        ws_exe = root / "workspace_bin" / "codex.exe"
+        ws_exe.parent.mkdir(parents=True)
+        ws_exe.write_bytes(b"MZ-workspace-incompatible")
+
+        managed_dir = root / "QuartzBinS1"
+        managed_dir.mkdir()
+        managed_exe = managed_dir / "codex.exe"
+        managed_exe.write_bytes(b"MZ-managed-0.163.0")
+
+        self.runtime.executable = str(ws_exe)
+        cands = account_codex_candidates(
+            self.runtime,
+            managed_dir=managed_dir,
+            app_dir=root / "EmptyAppS1",
+            which_fn=lambda _n: None,
+            localappdata=str(root / "LocalAppDataS1"),
+        )
+        self.assertEqual([Path(c) for c in cands], [ws_exe, managed_exe])
+
+        # Case 1: Workspace binary reports unsupported version -> falls through to managed 0.163.0 binary.
+        def per_exe_cli(command, **kwargs):
+            exe = Path(command[0])
+            if exe == ws_exe and command[-1] == "--version":
+                return SimpleNamespace(returncode=0, stdout="codex-cli 0.170.0\n", stderr="")
+            return self.cli(command, **kwargs)
+
+        self.account._run = per_exe_cli
+        self.account._candidates = lambda rt: account_codex_candidates(
+            rt, managed_dir=managed_dir, app_dir=root / "EmptyAppS1",
+            which_fn=lambda _n: None, localappdata=str(root / "LocalAppDataS1"),
+        )
+        state = self.account.check()
+        self.assertTrue(state["chatgpt"], state)
+        self.assertIn(sha256_bytes(b"MZ-managed-0.163.0"), state["receipt"])
+
+        # Case 2: Workspace binary raises OSError on start -> falls through to managed 0.163.0 binary.
+        def launch_fail_ws(command, **kwargs):
+            if Path(command[0]) == ws_exe:
+                raise OSError("corrupt workspace binary")
+            return self.cli(command, **kwargs)
+
+        self.account._run = launch_fail_ws
+        state2 = self.account.check()
+        self.assertTrue(state2["chatgpt"], state2)
+        self.assertIn(sha256_bytes(b"MZ-managed-0.163.0"), state2["receipt"])
+
+        # Case 3: Managed 0.163.0 binary is chosen, but feature gate fails -> stays closed with visible reason.
+        self.cli.features = feature_table({"unified_exec": True})
+        state3 = self.account.check()
+        self.assertFalse(state3["chatgpt"])
+        self.assertEqual(state3["receipt"], "")
+        self.assertIn("unified_exec", state3["reason"])
+
+    def test_fides_s2_malformed_installed_json_never_breaks_discovery_or_status(self):
+        """Fides S2 (20261128): [] or {'codex': []} in installed.json is skipped and valid exe is still found."""
+        from core.free_chat_codex import account_codex_candidates
+
+        root = Path(self.tmp.name)
+        managed_dir = root / "QuartzBinS2"
+        managed_dir.mkdir()
+        managed_exe = managed_dir / "codex.exe"
+        managed_exe.write_bytes(b"MZ-managed-s2")
+        self.runtime.executable = None
+
+        for bad_json in ("[]", '{"codex": []}'):
+            with self.subTest(bad_json=bad_json):
+                (managed_dir / "installed.json").write_text(bad_json, encoding="utf-8")
+                cands = account_codex_candidates(
+                    self.runtime,
+                    managed_dir=managed_dir,
+                    app_dir=root / "EmptyAppS2",
+                    which_fn=lambda _n: None,
+                    localappdata=str(root / "LocalAppDataS2"),
+                )
+                self.assertEqual([Path(c) for c in cands], [managed_exe])
+                self.account._candidates = lambda rt: account_codex_candidates(
+                    rt, managed_dir=managed_dir, app_dir=root / "EmptyAppS2",
+                    which_fn=lambda _n: None, localappdata=str(root / "LocalAppDataS2"),
+                )
+                self.assertTrue(self.account.installed())
+                st = self.account.check()
+                self.assertTrue(st["installed"])
+                self.assertTrue(st["chatgpt"])
+                self.assertIn(sha256_bytes(b"MZ-managed-s2"), st["receipt"])
 
 
 class TurnTests(ChannelBase):
