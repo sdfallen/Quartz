@@ -176,7 +176,8 @@ class MobileGatewayTests(unittest.TestCase):
         with self.request("/api/state?after=2", token=self.gateway.token) as response:
             self.assertEqual([m["id"] for m in json.loads(response.read())["messages"]], ["a2"])
         with self.request("/api/ping", token=self.gateway.token) as response:
-            self.assertEqual(json.loads(response.read())["api"], 7)
+            ping_body = json.loads(response.read())
+        self.assertEqual((ping_body["api"], ping_body["min_security_api"]), (7, 7))
         with self.request("/api/state?after=0&wait=0&sec_after=0&sec_stream=old-stream", token=self.gateway.token) as response:
             sec_body = json.loads(response.read())
         self.assertIn("security_stream_id", sec_body)
@@ -306,19 +307,30 @@ class MobileGatewayTests(unittest.TestCase):
         self.assertEqual(state["sec_after"], 2)
         self.assertEqual(chat.store.get(c_other["id"])["messages"], [])
 
-        # 6. Legacy API 6 client (omits sec_after): receives high alerts in messages, wakes on new alert, never double-rings.
-        gw_legacy = mobile_server.MobileGateway(FakeAssistant(), port=0, agent_chat=lambda: chat)
-        snap0 = gw_legacy.snapshot(0)  # sec_after=None
-        legacy_ids = [m["id"] for m in snap0["messages"] if (m.get("alert") or {}).get("severity") == "high"]
-        self.assertEqual(legacy_ids, ["gen3-a1", "gen3-a2"])
-        legacy_after = snap0["last_seq"]
-        # Subsequent poll does NOT re-deliver old alerts.
-        self.assertEqual(gw_legacy.snapshot(legacy_after)["messages"], [])
-        # New high alert wakes API 6 client and arrives in messages with notify='call'.
-        chat._post_security_alert({"id": "legacy-new", "severity": "high", "title": "API 6 uyarısı", "detail": "d", "actions": ["stop"]})
-        snap_new = gw_legacy.wait_snapshot(legacy_after, 0.0)
-        self.assertEqual([(m["id"], m.get("notify")) for m in snap_new["messages"]], [("legacy-new", "call")])
-        self.assertEqual(gw_legacy.snapshot(snap_new["last_seq"])["messages"], [])
+        # 6. No synthetic sequence collision (P2) + explicit API 6 version-mismatch warning (P1):
+        # High alerts NEVER pollute active chat messages/last_seq; normal chat messages are never dropped.
+        gw_guard = mobile_server.MobileGateway(FakeAssistant(), port=0, agent_chat=lambda: chat)
+        self.assertIsNone(gw_guard.legacy_client_warning())
+        # Legacy API 6 long-poll (wait > 0 without sec_after) triggers explicit upgrade warning.
+        legacy_snap = gw_guard.wait_snapshot(0, 0.05)
+        self.assertTrue(legacy_snap["security_upgrade_required"])
+        self.assertEqual(legacy_snap["min_security_api"], 7)
+        self.assertEqual(legacy_snap["messages"], [])  # no synthetic alerts injected into active chat
+        self.assertEqual(legacy_snap["last_seq"], 0)
+        warn = gw_guard.legacy_client_warning()
+        self.assertIsNotNone(warn)
+        self.assertEqual(warn["id"], "mobile_apk_upgrade")
+        self.assertIn("API 6", warn["summary_tr"])
+        # Even after a new high alert, a normal agent message in active chat is NOT shadowed by synthetic seqs.
+        chat._post_security_alert({"id": "no-collision-alert", "severity": "high", "title": "Alarm", "detail": "d", "actions": ["stop"]})
+        chat.store.append_message(c_other["id"], "assistant", "Normal mesaj", sender="claude", metadata={"sequence": 1})
+        normal_snap = gw_guard.snapshot(0)
+        self.assertEqual([(m["seq"], m["text"]) for m in normal_snap["messages"]], [(1, "Normal mesaj")])
+        self.assertEqual(normal_snap["last_seq"], 1)
+        # Once an API 7 client polls with sec_after, the legacy upgrade warning clears.
+        v7_snap = gw_guard.wait_snapshot(1, 0.0, sec_after=0, sec_stream=state["sec_stream"])
+        self.assertFalse(v7_snap["security_upgrade_required"])
+        self.assertIsNone(gw_guard.legacy_client_warning())
 
     def test_long_poll_returns_when_a_new_message_arrives(self):
         def later():

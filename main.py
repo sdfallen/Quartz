@@ -413,7 +413,20 @@ class IPCServer:
                 return {"status": "error", "data": str(exc)}
 
         if action == "chat_status":
-            return {"status": "ok", "data": self._get_agent_chat().status()}
+            data = self._get_agent_chat().status()
+            if isinstance(data, dict) and _mobile_gateway is not None:
+                legacy_warn = _mobile_gateway.legacy_client_warning()
+                if legacy_warn:
+                    data["mobile_upgrade_warning"] = legacy_warn
+                    env = data.get("environment_health")
+                    if isinstance(env, dict):
+                        checks = list(env.get("checks") or [])
+                        if not any(isinstance(c, dict) and c.get("id") == "mobile_apk_upgrade" for c in checks):
+                            checks.insert(0, legacy_warn)
+                        env["checks"] = checks
+                        if env.get("status") in {None, "", "ok", "pass"}:
+                            env["status"] = "warn"
+            return {"status": "ok", "data": data}
 
         if action in {'repair_plan_preview', 'repair_plan_register', 'repair_plan_clear'}:
             permitted = {

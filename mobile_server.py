@@ -75,8 +75,9 @@ class MobileGateway:
         self.host, self.port = host, port
         self._server = None
         self._attempts = defaultdict(deque)
-        self._legacy_alert_seq = {}  # (conv_id, stream_id, alert_id) -> synthetic seq for API 6 clients
-        self._legacy_high_seq = {}   # conv_id -> highest synthetic seq assigned for API 6 clients
+        self._legacy_client_lock = threading.Lock()
+        self._legacy_client_seen_at = 0.0
+        self._legacy_client_warned = False
         saved = load_json(ACCESS_FILE, {})
         self.token = str(saved.get("token", "")) if isinstance(saved, dict) else ""
         if len(self.token) < 32:
@@ -140,6 +141,38 @@ class MobileGateway:
         alerts = [a for a in all_high if a["seq"] > effective_after]
         return stream_id, last_sec_seq, alerts
 
+    def _note_client_protocol(self, *, sec_after, wait):
+        """Detect legacy API 6 long-pollers (wait > 0 without sec_after) and clear once API 7 polls."""
+        with self._legacy_client_lock:
+            if sec_after is not None:
+                self._legacy_client_seen_at = 0.0
+                self._legacy_client_warned = False
+                return False
+            if float(wait or 0.0) > 0.0:
+                self._legacy_client_seen_at = time.time()
+                if not self._legacy_client_warned:
+                    self._legacy_client_warned = True
+                    log.warning(
+                        "Legacy mobile client (API 6) polled without sec_after; "
+                        "Android APK upgrade to API 7 is required for high security alarms."
+                    )
+                return True
+            return False
+
+    def legacy_client_warning(self):
+        """Return a desktop/phone upgrade warning when a legacy API 6 client recently connected."""
+        with self._legacy_client_lock:
+            seen = self._legacy_client_seen_at
+        if seen <= 0.0 or (time.time() - seen) > 1800.0:
+            return None
+        return {
+            "id": "mobile_apk_upgrade",
+            "status": "warn",
+            "min_api": 7,
+            "summary_tr": "Telefondaki SpeS uygulaması eski sürüm (API 6); yüksek güvenlik alarmları için telefon uygulamasını güncelleyin.",
+            "fix_tr": "Yeni SpeS Android APK (API 7) sürümünü telefona kurun.",
+        }
+
     def snapshot(self, after=0, sec_after=None, sec_stream=None):
         """Active conversation, busy flag, messages newer than ``after``, and independent security alerts."""
         chat = self._chat()
@@ -178,26 +211,6 @@ class MobileGateway:
         security_stream_id, security_last_seq, security_alerts = self._security_high_alerts(
             chat, sec_after=sec_after, sec_stream=sec_stream,
         )
-        # Backwards compatibility for legacy API 6 APK (which omits sec_after and reads messages only).
-        conv_id = str(conv.get("id") or "")
-        if sec_after is None and security_alerts and conv_id != security_stream_id:
-            for alert in security_alerts:
-                key = (conv_id, security_stream_id, alert["id"])
-                if key not in self._legacy_alert_seq:
-                    next_seq = max(last_seq, self._legacy_high_seq.get(conv_id, 0)) + 1
-                    self._legacy_alert_seq[key] = next_seq
-                    self._legacy_high_seq[conv_id] = next_seq
-                synth_seq = self._legacy_alert_seq[key]
-                last_seq = max(last_seq, synth_seq)
-                if after <= 0 or synth_seq > after:
-                    rows.append({
-                        "id": alert["id"], "seq": synth_seq, "role": "assistant", "sender": "antigravity",
-                        "persona": PERSONA["antigravity"], "step": None, "text": alert["text"],
-                        "model": "", "report": False, "cards": [],
-                        "alert": {"id": alert["id"], "severity": "high",
-                                  "title": alert["title"], "actions": alert["actions"]},
-                        "notify": alert["notify"], "attachments": [], "memory": "", "failed": False,
-                    })
         progress = turn.get("agent_progress") or {}
         working = sorted(a for a, v in progress.items() if isinstance(v, dict) and v.get("status") in {"running", "working", "started"})
         return {"conversation": {"id": conv.get("id"), "title": conv.get("title") or "Sohbet",
@@ -206,24 +219,25 @@ class MobileGateway:
                 "busy": bool(turn.get("active")), "status": turn.get("status") or "idle",
                 "progress": str((turn.get("metadata") or {}).get("progress_step") or ""),
                 "last_seq": last_seq, "messages": rows,
+                "min_security_api": 7,
+                "security_upgrade_required": False,
                 "security_stream_id": security_stream_id,
                 "security_last_seq": security_last_seq, "security_alerts": security_alerts}
 
     def wait_snapshot(self, after=0, wait=0.0, sec_after=None, sec_stream=None):
         """Long poll: return as soon as a newer message, busy change or new high security alert arrives."""
+        legacy = self._note_client_protocol(sec_after=sec_after, wait=wait)
         first = self.snapshot(after, sec_after=sec_after, sec_stream=sec_stream)
+        if legacy:
+            first["security_upgrade_required"] = True
         has_new_alert = (sec_after is not None and bool(first["security_alerts"]))
         deadline = time.time() + max(0.0, min(float(wait), 25.0))
         while time.time() < deadline and not first["messages"] and not has_new_alert:
             time.sleep(.2)
             current = self.snapshot(after, sec_after=sec_after, sec_stream=sec_stream)
-            sec_woke = (
-                (sec_after is not None and bool(current["security_alerts"]))
-                or (sec_after is None and (
-                    current["security_stream_id"] != first["security_stream_id"]
-                    or current["security_last_seq"] > first["security_last_seq"]
-                ))
-            )
+            if legacy:
+                current["security_upgrade_required"] = True
+            sec_woke = (sec_after is not None and bool(current["security_alerts"]))
             if current["messages"] or current["busy"] != first["busy"] or sec_woke:
                 return current
         return first
@@ -327,8 +341,14 @@ class MobileGateway:
         except Exception:
             limits = {}
         health = status.get("environment_health") or {}
+        health_status = health.get("status") or "unknown"
         warnings = [{"title": str(c.get("summary_tr") or c.get("id") or ""), "fix": str(c.get("fix_tr") or "")}
                     for c in health.get("checks") or [] if isinstance(c, dict) and c.get("status") not in {"ok", "pass"}][:8]
+        legacy_warn = self.legacy_client_warning()
+        if legacy_warn:
+            warnings.insert(0, {"title": legacy_warn["summary_tr"], "fix": legacy_warn["fix_tr"]})
+            if health_status in {"ok", "pass", "unknown"}:
+                health_status = "warn"
         projects, project = [], {}
         try:
             registry = chat.agent_service.projects
@@ -340,7 +360,7 @@ class MobileGateway:
         return {"mode": conv.get("agent") or "collaboration",
                 "conversation": {"id": conv.get("id"), "title": conv.get("title") or "Sohbet", "space": conv.get("space") or "work"},
                 "project": project, "projects": projects, "agents": agents, "limits": limits,
-                "health": {"status": health.get("status") or "unknown", "warnings": warnings},
+                "health": {"status": health_status, "warnings": warnings[:8]},
                 "evidence": self._evidence(conv.get("messages") or [])}
 
     def conversations(self):
@@ -411,7 +431,7 @@ class MobileGateway:
                 if not self._authorized(): self._json(401, {"error": "Yetkisiz erişim"}); return
                 if path == "/api/health": self._json(200, {"components": gateway.assistant.health_status()}); return
                 if path == "/api/tasks": self._json(200, gateway.assistant.list_tasks()); return
-                if path == "/api/ping": self._json(200, {"app": "SpeS", "api": 7, "speech": gateway.speech().available()}); return
+                if path == "/api/ping": self._json(200, {"app": "SpeS", "api": 7, "min_security_api": 7, "speech": gateway.speech().available()}); return
                 if path in ("/api/overview", "/api/conversations", "/api/memory"):
                     try: self._json(200, gateway.overview() if path == "/api/overview" else
                                     gateway.conversations() if path == "/api/conversations" else {"items": gateway._chat().memory_list()})
