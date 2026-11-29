@@ -323,6 +323,7 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
             return {
                 "repair_plan": self.repair_plan_entry.summary(conv.get('id')),
                 "environment_health": health,
+                "security_banner": self._security_banner(conv.get("id") if conv else None),
                 "notion_tools": self._notion_tools_payload(conv.get("id") if conv else None),
                 "active_conversation": conv,
                 "preferences": self.store.preferences(),
@@ -876,12 +877,70 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
         return self.security
 
     def _alert_conversation(self, severity) -> str:
-        """Where Eos speaks. A medium finding goes to Eos's own Workspace log, never into a task
-        or a Sohbet (live 24 Nov: 84 alerts filled a task). A high one rings the phone, so it
-        stays where the user is."""
-        if severity == "high":
-            return self.store.get_active()["id"]
+        """Where Eos speaks (29 Nov): ALL security alerts (medium and high) go strictly to
+        Eos · Güvenlik, never into an active chat or task."""
         return self.store.special_conversation("security", "Eos · Güvenlik", "work")
+
+    def _find_security_conversation_id(self) -> str | None:
+        """Existing Eos · Güvenlik conversation id, without creating one."""
+        try:
+            for item in self.store.list():
+                if item.get("kind") == "security":
+                    return item.get("id")
+        except Exception:
+            pass
+        return None
+
+    def _security_banner(self, active_cid: str | None) -> dict:
+        """Visible banner for unseen high security alerts when the user is in another chat."""
+        sec_id = self._find_security_conversation_id()
+        if not sec_id:
+            return {"visible": False, "conversation_id": None, "count": 0, "latest": None}
+        try:
+            sec_conv = self.store.get(sec_id)
+        except Exception:
+            return {"visible": False, "conversation_id": sec_id, "count": 0, "latest": None}
+        messages = sec_conv.get("messages") or []
+        max_seq = 0
+        acted_ids: set[str] = set()
+        for idx, msg in enumerate(messages):
+            meta = msg.get("metadata") or {}
+            seq = int(msg.get("sequence") or meta.get("sequence") or idx + 1)
+            max_seq = max(max_seq, seq)
+            res = meta.get("security_result")
+            if isinstance(res, dict) and res.get("alert"):
+                acted_ids.add(str(res["alert"]))
+        seen_seq = int(getattr(self, "_security_seen_seq", 0) or 0)
+        if active_cid == sec_id:
+            self._security_seen_seq = max(seen_seq, max_seq)
+            return {"visible": False, "conversation_id": sec_id, "count": 0, "latest": None}
+        now = time.time()
+        unseen = []
+        for idx, msg in enumerate(messages):
+            meta = msg.get("metadata") or {}
+            alert = meta.get("security_alert")
+            if not isinstance(alert, dict) or alert.get("severity") != "high":
+                continue
+            seq = int(msg.get("sequence") or meta.get("sequence") or idx + 1)
+            if seq <= seen_seq:
+                continue
+            aid = str(alert.get("id") or "")
+            if aid and aid in acted_ids:
+                continue
+            expires = float(alert.get("expires") or 0)
+            if expires > 0 and expires < now:
+                continue
+            unseen.append({
+                "id": aid,
+                "severity": "high",
+                "title": str(alert.get("title") or "Güvenlik uyarısı")[:160],
+                "detail": str(alert.get("detail") or "")[:300],
+                "notify": meta.get("notify") or "call",
+                "seq": seq,
+            })
+        if not unseen:
+            return {"visible": False, "conversation_id": sec_id, "count": 0, "latest": None}
+        return {"visible": True, "conversation_id": sec_id, "count": len(unseen), "latest": unseen[-1]}
 
     def _post_security_alert(self, alert):
         # Low findings (a new download) stay in the watcher's list; the rest is said in chat.
@@ -1079,6 +1138,8 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
             m for m in cls._without_reviews(messages)
             if m.get("id") not in exclude_ids and (m.get("content") or "").strip()
             and (m.get("metadata") or {}).get("instruction_state") not in {"queued","cancelled","interrupted"}
+            and not (m.get("metadata") or {}).get("security_alert")
+            and not (m.get("metadata") or {}).get("security_result")
         ][-limit:]
         if not relevant:
             return ""

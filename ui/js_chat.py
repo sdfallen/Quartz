@@ -456,6 +456,31 @@ JAVASCRIPT = r"""  // ── Agent Chat & Model Selection Integration ───�
   // Environment health card. The host decides ok/warn/blocked (Gemini's environment_health,
   // wired by Codex); this only shows it. Live exam 9 Nov: a Store Python alias and an
   // unconnected Squad broke tasks without telling the user why.
+  const securityBanner = document.getElementById('securityBanner');
+  const securityBannerTitle = document.getElementById('securityBannerTitle');
+  const securityBannerOpen = document.getElementById('securityBannerOpen');
+  let securityBannerKey = '';
+  let securityBannerConvId = null;
+  function renderSecurityBanner(data) {
+    if (!securityBanner) return;
+    const visible = Boolean(data && data.visible && data.conversation_id && data.conversation_id !== currentConvId);
+    const title = String(data?.latest?.title || 'Yüksek güvenlik uyarısı');
+    const count = Number(data?.count || 0);
+    const key = JSON.stringify([visible, data?.conversation_id || '', count, title]);
+    if (key === securityBannerKey) return;
+    securityBannerKey = key;
+    securityBannerConvId = visible ? data.conversation_id : null;
+    securityBanner.hidden = !visible;
+    if (visible && securityBannerTitle) {
+      securityBannerTitle.textContent = `Güvenlik uyarısı (Yüksek): ${title}` + (count > 1 ? ` (+${count - 1})` : '');
+    }
+  }
+  securityBannerOpen?.addEventListener('click', async () => {
+    if (!securityBannerConvId || thinking || deletionPending) return;
+    const result = await window.pywebview.api.chat_select(securityBannerConvId);
+    if (result.status === 'ok') await loadActiveConversation();
+  });
+
   const envHealth = document.getElementById('envHealth');
   const envHealthList = document.getElementById('envHealthList');
   const envHealthToggle = document.getElementById('envHealthToggle');
@@ -604,6 +629,7 @@ JAVASCRIPT = r"""  // ── Agent Chat & Model Selection Integration ───�
       if (!conv) return false;
       conversationLoaded = true;
       currentConvId = conv.id;
+      if ('security_banner' in data) renderSecurityBanner(data.security_banner);
       applySpace(conv.space);
       if (typeof refreshAttachChips === 'function') refreshAttachChips();
       chatConvTitle.textContent = conv.title || 'Yeni Sohbet';

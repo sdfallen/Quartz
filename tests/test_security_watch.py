@@ -211,15 +211,40 @@ class RepeatQuietTests(WatchTests):
 
 
 class ChatTests(unittest.TestCase):
-    def test_alerts_reach_the_chat_and_high_ones_ring(self):
+    def test_alerts_go_to_security_log_high_ones_ring_and_actions_work_there(self):
         with tempfile.TemporaryDirectory() as directory:
             chat = make_chat(directory)
-            cid = chat.store.get_active()["id"]
+            active_cid = chat.store.get_active()["id"]
             chat._post_security_alert({"id": "a1", "severity": "low", "title": "İndirme", "detail": "x", "actions": []})
             chat._post_security_alert({"id": "a2", "severity": "high", "title": "Defender tehdit buldu", "detail": "Trojan",
-                                       "actions": ["ignore"]})
-            messages = chat.store.get(cid)["messages"]
+                                       "actions": ["stop", "ignore"]})
+            # Active conversation stays completely clean; high alert lands only in Eos · Güvenlik.
+            self.assertEqual([m for m in chat.store.get(active_cid)["messages"]
+                              if (m.get("metadata") or {}).get("security_alert")], [])
+            sec_id = chat.store.special_conversation("security", "Eos · Güvenlik", "work")
+            messages = chat.store.get(sec_id)["messages"]
+            banner = chat._security_banner(active_cid)
+            self.assertTrue(banner["visible"])
+            self.assertEqual(banner["conversation_id"], sec_id)
+            self.assertEqual(banner["latest"]["notify"], "call")
             self.assertEqual(chat.security_act("a2", "ignore"), {"ok": False, "message": "Güvenlik izleyicisi çalışmıyor."})
+
+            # Action buttons (stop/quarantine/etc.) work on the alert in Eos · Güvenlik and post result there.
+            class FakeWatch:
+                def alerts(self):
+                    return [{"id": "a2", "severity": "high", "title": "Defender tehdit buldu"}]
+                def act(self, aid, action):
+                    return {"ok": True, "message": f"{aid}:{action} tamamlandı", "undo": False}
+
+            chat.security = FakeWatch()
+            act_res = chat.security_act("a2", "stop")
+            self.assertTrue(act_res["ok"])
+            self.assertEqual(chat.store.get(active_cid)["messages"], [])
+            sec_after = chat.store.get(sec_id)["messages"]
+            self.assertTrue(any((m.get("metadata") or {}).get("security_result", {}).get("action") == "stop"
+                                for m in sec_after))
+            # Once acted on, banner clears automatically.
+            self.assertFalse(chat._security_banner(active_cid)["visible"])
             chat._diagnostics.close()
         posted = [m for m in messages if (m.get("metadata") or {}).get("security_alert")]
         self.assertEqual(len(posted), 1)  # the low one stays in the watcher's list

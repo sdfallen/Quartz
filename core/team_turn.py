@@ -114,6 +114,8 @@ def team_history(messages, exclude_ids=(), limit=HISTORY_MESSAGES, chars=HISTORY
         meta = message.get("metadata") or {}
         if message.get("id") in exclude_ids or meta.get("instruction_state") in {"queued", "cancelled", "interrupted"}:
             continue
+        if meta.get("security_alert") or meta.get("security_result"):
+            continue
         if meta.get("status") == "failed" or meta.get("error"):
             continue
         text = str(message.get("content") or "").split(DETAIL_MARKER, 1)[0].strip()

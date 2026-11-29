@@ -301,6 +301,12 @@ SHELL_MARKUP = r"""
               <span class="msg-badge" id="repairChipBadge" data-tone="ok"><i class="msg-badge-icon" aria-hidden="true"></i><span id="repairChipText" role="status">Onarım planı hazır</span></span>
               <button type="button" class="env-health-btn" id="repairChipClear">Kaldır</button>
             </div>
+            <section class="env-health" id="securityBanner" data-status="blocked" aria-label="Güvenlik uyarısı" hidden>
+              <div class="env-health-head">
+                <span class="msg-badge" id="securityBannerBadge" data-tone="fail"><i class="msg-badge-icon" aria-hidden="true"></i><span id="securityBannerTitle" role="alert">Yüksek güvenlik uyarısı</span></span>
+                <button type="button" class="env-health-btn" id="securityBannerOpen">Eos · Güvenlik'i aç</button>
+              </div>
+            </section>
             <section class="env-health" id="envHealth" data-status="ok" aria-label="Ortam sağlık kontrolü" hidden>
               <div class="env-health-head">
                 <span class="msg-badge" id="envHealthBadge" data-tone="warn"><i class="msg-badge-icon" aria-hidden="true"></i><span id="envHealthTitle" role="status">Ortamda uyarı var</span></span>

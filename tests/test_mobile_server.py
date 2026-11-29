@@ -176,6 +176,51 @@ class MobileGatewayTests(unittest.TestCase):
         with self.request("/api/state?after=2", token=self.gateway.token) as response:
             self.assertEqual([m["id"] for m in json.loads(response.read())["messages"]], ["a2"])
 
+    def test_high_security_alert_in_inactive_security_log_rings_phone_and_keeps_seq_monotonic(self):
+        from unittest.mock import MagicMock
+        from core.agent_chat import AgentChatService
+
+        chat = AgentChatService(MagicMock(), Path(self.directory.name) / "real_chats.json")
+        self.addCleanup(chat._diagnostics.close)
+        c1 = chat.store.create("nabıyonuz", space="chat")
+        chat.store.select(c1["id"])
+        chat.store.append_message(c1["id"], "user", "selam", sender="user", metadata={"sequence": 1})
+        chat.store.append_message(c1["id"], "assistant", "merhaba", sender="claude", metadata={"sequence": 2})
+
+        gw = mobile_server.MobileGateway(FakeAssistant(), port=0, agent_chat=lambda: chat)
+        initial = gw.snapshot(after=0)
+        self.assertEqual(initial["last_seq"], 2)
+        self.assertEqual(len(initial["messages"]), 2)
+
+        def post_high_later():
+            time.sleep(0.15)
+            chat._post_security_alert({
+                "id": "h-2864", "severity": "high",
+                "title": "Gizlenmiş PowerShell", "detail": "PID 2864", "actions": ["stop", "ignore"],
+            })
+
+        t = threading.Thread(target=post_high_later, daemon=True)
+        t.start()
+        polled = gw.wait_snapshot(after=2, wait=4.0)
+        t.join(2)
+        self.assertEqual(polled["conversation"]["id"], c1["id"])
+        self.assertEqual(polled["last_seq"], 3)
+        self.assertEqual(len(polled["messages"]), 1)
+        alert_msg = polled["messages"][0]
+        self.assertEqual(alert_msg["seq"], 3)
+        self.assertEqual(alert_msg["alert"]["severity"], "high")
+        self.assertEqual(alert_msg["notify"], "call")
+        sec_id = chat.store.special_conversation("security", "Eos · Güvenlik", "work")
+        self.assertEqual(alert_msg["conversation_id"], sec_id)
+        # Active chat storage was NEVER polluted by the alert.
+        self.assertEqual(len(chat.store.get(c1["id"])["messages"]), 2)
+        # Subsequent normal message in active chat gets strictly higher monotonic seq (4 > 3).
+        chat.store.append_message(c1["id"], "assistant", "devam", sender="codex", metadata={"sequence": 3})
+        after_normal = gw.snapshot(after=3)
+        self.assertEqual(after_normal["last_seq"], 4)
+        self.assertEqual([m["text"] for m in after_normal["messages"]], ["devam"])
+        self.assertEqual(after_normal["messages"][0]["seq"], 4)
+
     def test_long_poll_returns_when_a_new_message_arrives(self):
         def later():
             time.sleep(.5)
