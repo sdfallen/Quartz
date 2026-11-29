@@ -76,8 +76,7 @@ class MobileGateway:
         self._server = None
         self._attempts = defaultdict(deque)
         self._legacy_client_lock = threading.Lock()
-        self._legacy_client_seen_at = 0.0
-        self._legacy_client_warned = False
+        self._legacy_clients = {}  # client key -> last seen (API 6 apps send no X-Spes-Api header)
         saved = load_json(ACCESS_FILE, {})
         self.token = str(saved.get("token", "")) if isinstance(saved, dict) else ""
         if len(self.token) < 32:
@@ -141,29 +140,36 @@ class MobileGateway:
         alerts = [a for a in all_high if a["seq"] > effective_after]
         return stream_id, last_sec_seq, alerts
 
-    def _note_client_protocol(self, *, sec_after, wait):
-        """Detect legacy API 6 long-pollers (wait > 0 without sec_after) and clear once API 7 polls."""
-        with self._legacy_client_lock:
-            if sec_after is not None:
-                self._legacy_client_seen_at = 0.0
-                self._legacy_client_warned = False
-                return False
-            if float(wait or 0.0) > 0.0:
-                self._legacy_client_seen_at = time.time()
-                if not self._legacy_client_warned:
-                    self._legacy_client_warned = True
-                    log.warning(
-                        "Legacy mobile client (API 6) polled without sec_after; "
-                        "Android APK upgrade to API 7 is required for high security alarms."
-                    )
-                return True
+    LEGACY_CLIENT_TTL = 180.0  # old apps poll at least every ~25 s while watching
+
+    def note_state_client(self, api_level, client_key):
+        """Record who asked for /api/state. A request without ``X-Spes-Api >= 7`` is an old API 6 app.
+
+        Every new request carries the header (alarm watcher, voice, UI), so a new app can never be
+        mistaken for an old one; and a new app's request never clears an old app's record, which
+        only expires when that old app has not been seen for ``LEGACY_CLIENT_TTL`` seconds.
+        """
+        if api_level >= 7:
             return False
+        now = time.time()
+        with self._legacy_client_lock:
+            first_seen = client_key not in self._legacy_clients
+            self._legacy_clients[client_key] = now
+            for key in [k for k, seen in self._legacy_clients.items() if now - seen > self.LEGACY_CLIENT_TTL]:
+                self._legacy_clients.pop(key, None)
+        if first_seen:
+            log.warning(
+                "Legacy mobile client (API 6) is connected; it cannot raise high security alarms. "
+                "Install the API 7 Android app on that phone."
+            )
+        return True
 
     def legacy_client_warning(self):
-        """Return a desktop/phone upgrade warning when a legacy API 6 client recently connected."""
+        """Upgrade warning while an API 6 app was seen within the last few minutes, else None."""
+        now = time.time()
         with self._legacy_client_lock:
-            seen = self._legacy_client_seen_at
-        if seen <= 0.0 or (time.time() - seen) > 1800.0:
+            active = any(now - seen <= self.LEGACY_CLIENT_TTL for seen in self._legacy_clients.values())
+        if not active:
             return None
         return {
             "id": "mobile_apk_upgrade",
@@ -172,6 +178,18 @@ class MobileGateway:
             "summary_tr": "Telefondaki SpeS uygulaması eski sürüm (API 6); yüksek güvenlik alarmları için telefon uygulamasını güncelleyin.",
             "fix_tr": "Yeni SpeS Android APK (API 7) sürümünü telefona kurun.",
         }
+
+    def with_upgrade_warning(self, health):
+        """Add the upgrade warning to an environment-health dict (same merge for every desktop path)."""
+        warn = self.legacy_client_warning()
+        if not warn or not isinstance(health, dict):
+            return health
+        merged = dict(health)
+        checks = [c for c in (merged.get("checks") or []) if not (isinstance(c, dict) and c.get("id") == warn["id"])]
+        merged["checks"] = [warn] + checks
+        if merged.get("status") in {None, "", "ok", "pass", "unknown"}:
+            merged["status"] = "warn"
+        return merged
 
     def snapshot(self, after=0, sec_after=None, sec_stream=None):
         """Active conversation, busy flag, messages newer than ``after``, and independent security alerts."""
@@ -226,17 +244,12 @@ class MobileGateway:
 
     def wait_snapshot(self, after=0, wait=0.0, sec_after=None, sec_stream=None):
         """Long poll: return as soon as a newer message, busy change or new high security alert arrives."""
-        legacy = self._note_client_protocol(sec_after=sec_after, wait=wait)
         first = self.snapshot(after, sec_after=sec_after, sec_stream=sec_stream)
-        if legacy:
-            first["security_upgrade_required"] = True
         has_new_alert = (sec_after is not None and bool(first["security_alerts"]))
         deadline = time.time() + max(0.0, min(float(wait), 25.0))
         while time.time() < deadline and not first["messages"] and not has_new_alert:
             time.sleep(.2)
             current = self.snapshot(after, sec_after=sec_after, sec_stream=sec_stream)
-            if legacy:
-                current["security_upgrade_required"] = True
             sec_woke = (sec_after is not None and bool(current["security_alerts"]))
             if current["messages"] or current["busy"] != first["busy"] or sec_woke:
                 return current
@@ -340,15 +353,10 @@ class MobileGateway:
             limits = limits_snapshot()
         except Exception:
             limits = {}
-        health = status.get("environment_health") or {}
+        health = self.with_upgrade_warning(status.get("environment_health") or {})
         health_status = health.get("status") or "unknown"
         warnings = [{"title": str(c.get("summary_tr") or c.get("id") or ""), "fix": str(c.get("fix_tr") or "")}
                     for c in health.get("checks") or [] if isinstance(c, dict) and c.get("status") not in {"ok", "pass"}][:8]
-        legacy_warn = self.legacy_client_warning()
-        if legacy_warn:
-            warnings.insert(0, {"title": legacy_warn["summary_tr"], "fix": legacy_warn["fix_tr"]})
-            if health_status in {"ok", "pass", "unknown"}:
-                health_status = "warn"
         projects, project = [], {}
         try:
             registry = chat.agent_service.projects
@@ -360,7 +368,7 @@ class MobileGateway:
         return {"mode": conv.get("agent") or "collaboration",
                 "conversation": {"id": conv.get("id"), "title": conv.get("title") or "Sohbet", "space": conv.get("space") or "work"},
                 "project": project, "projects": projects, "agents": agents, "limits": limits,
-                "health": {"status": health_status, "warnings": warnings[:8]},
+                "health": {"status": health_status, "warnings": warnings},
                 "evidence": self._evidence(conv.get("messages") or [])}
 
     def conversations(self):
@@ -445,7 +453,13 @@ class MobileGateway:
                         raw_sec = (query.get("sec_after") or [None])[0]
                         sec_after = int(raw_sec) if raw_sec is not None else None
                         sec_stream = (query.get("sec_stream") or [None])[0]
-                        self._json(200, gateway.wait_snapshot(after, wait, sec_after=sec_after, sec_stream=sec_stream))
+                        try: api_level = int(self.headers.get("X-Spes-Api", "0") or 0)
+                        except ValueError: api_level = 0
+                        client_key = f"{self.client_address[0]}|{self.headers.get('User-Agent', '')[:80]}"
+                        legacy = gateway.note_state_client(api_level, client_key)
+                        body = gateway.wait_snapshot(after, wait, sec_after=sec_after, sec_stream=sec_stream)
+                        if legacy: body["security_upgrade_required"] = True
+                        self._json(200, body)
                     except ValueError: self._json(400, {"error": "Geçersiz sorgu"})
                     except LookupError as exc: self._json(503, {"error": str(exc)})
                     except Exception: log.exception("Mobile state failed"); self._json(500, {"error": "Durum okunamadı"})

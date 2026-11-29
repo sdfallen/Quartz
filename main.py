@@ -418,14 +418,7 @@ class IPCServer:
                 legacy_warn = _mobile_gateway.legacy_client_warning()
                 if legacy_warn:
                     data["mobile_upgrade_warning"] = legacy_warn
-                    env = data.get("environment_health")
-                    if isinstance(env, dict):
-                        checks = list(env.get("checks") or [])
-                        if not any(isinstance(c, dict) and c.get("id") == "mobile_apk_upgrade" for c in checks):
-                            checks.insert(0, legacy_warn)
-                        env["checks"] = checks
-                        if env.get("status") in {None, "", "ok", "pass"}:
-                            env["status"] = "warn"
+                    data["environment_health"] = _mobile_gateway.with_upgrade_warning(data.get("environment_health") or {})
             return {"status": "ok", "data": data}
 
         if action in {'repair_plan_preview', 'repair_plan_register', 'repair_plan_clear'}:
@@ -450,7 +443,10 @@ class IPCServer:
 
         if action == "environment_health":
             force = (req.get('data') or {}).get('force') is True
-            return {"status": "ok", "data": self._get_agent_chat().status(force_health=force)['environment_health']}
+            health = self._get_agent_chat().status(force_health=force)['environment_health']
+            if _mobile_gateway is not None:
+                health = _mobile_gateway.with_upgrade_warning(health)
+            return {"status": "ok", "data": health}
 
         if action == 'chat_prepare_resume':
             data = req.get('data') or {}

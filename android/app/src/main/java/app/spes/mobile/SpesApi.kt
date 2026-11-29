@@ -10,7 +10,7 @@ import java.net.URLEncoder
  * Client for the SpeS mobile gateway (mobile_server.py) behind Tailscale Serve.
  * The device key goes only in the Authorization header. HTTPS only.
  */
-class SpesApi(baseUrl: String, private val token: String) {
+class SpesApi(baseUrl: String, private val token: String, private val clientId: String = "") {
     private val base = normalize(baseUrl)
 
     data class Msg(
@@ -199,9 +199,12 @@ class SpesApi(baseUrl: String, private val token: String) {
     }
 
     private fun request(method: String, path: String, body: JSONObject?, timeoutMs: Int): JSONObject =
-        call(base, method, path, body, timeoutMs, token)
+        call(base, method, path, body, timeoutMs, token, clientId)
 
     companion object {
+        /** Protocol level sent as X-Spes-Api on every request; the desktop treats a missing header as API 6. */
+        const val API_LEVEL = 7
+
         /** Accepts "pc.tailnet.ts.net", "https://pc.tailnet.ts.net/" and returns "https://pc.tailnet.ts.net". */
         fun normalize(raw: String): String {
             var url = raw.trim().trimEnd('/')
@@ -219,13 +222,17 @@ class SpesApi(baseUrl: String, private val token: String) {
             return token
         }
 
-        private fun call(base: String, method: String, path: String, body: JSONObject?, timeoutMs: Int, token: String?): JSONObject {
+        private fun call(base: String, method: String, path: String, body: JSONObject?, timeoutMs: Int, token: String?, clientId: String = ""): JSONObject {
             val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = 10_000
                 readTimeout = timeoutMs
                 useCaches = false
                 setRequestProperty("Accept", "application/json")
+                // Every request of this APK (alarm watcher, voice, UI) declares the same protocol level,
+                // so the desktop never mistakes it for an old API 6 app (29 Nov).
+                setRequestProperty("X-Spes-Api", API_LEVEL.toString())
+                if (clientId.isNotEmpty()) setRequestProperty("X-Spes-Client", clientId)
                 if (token != null) setRequestProperty("Authorization", "Bearer $token")
                 if (body != null) {
                     doOutput = true

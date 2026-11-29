@@ -125,8 +125,8 @@ class MobileGatewayTests(unittest.TestCase):
         self.patch.stop()
         self.directory.cleanup()
 
-    def request(self, path, *, token="", payload=None):
-        headers = {"Authorization": "Bearer " + token}
+    def request(self, path, *, token="", payload=None, headers=None):
+        headers = {"Authorization": "Bearer " + token, **(headers or {})}
         data = None
         if payload is not None:
             headers["Content-Type"] = "application/json"
@@ -307,30 +307,68 @@ class MobileGatewayTests(unittest.TestCase):
         self.assertEqual(state["sec_after"], 2)
         self.assertEqual(chat.store.get(c_other["id"])["messages"], [])
 
-        # 6. No synthetic sequence collision (P2) + explicit API 6 version-mismatch warning (P1):
-        # High alerts NEVER pollute active chat messages/last_seq; normal chat messages are never dropped.
-        gw_guard = mobile_server.MobileGateway(FakeAssistant(), port=0, agent_chat=lambda: chat)
-        self.assertIsNone(gw_guard.legacy_client_warning())
-        # Legacy API 6 long-poll (wait > 0 without sec_after) triggers explicit upgrade warning.
-        legacy_snap = gw_guard.wait_snapshot(0, 0.05)
-        self.assertTrue(legacy_snap["security_upgrade_required"])
-        self.assertEqual(legacy_snap["min_security_api"], 7)
-        self.assertEqual(legacy_snap["messages"], [])  # no synthetic alerts injected into active chat
-        self.assertEqual(legacy_snap["last_seq"], 0)
-        warn = gw_guard.legacy_client_warning()
-        self.assertIsNotNone(warn)
-        self.assertEqual(warn["id"], "mobile_apk_upgrade")
-        self.assertIn("API 6", warn["summary_tr"])
-        # Even after a new high alert, a normal agent message in active chat is NOT shadowed by synthetic seqs.
+        # 6. No synthetic sequence collision (Fides P2): a high alert never shadows a normal chat message.
         chat._post_security_alert({"id": "no-collision-alert", "severity": "high", "title": "Alarm", "detail": "d", "actions": ["stop"]})
         chat.store.append_message(c_other["id"], "assistant", "Normal mesaj", sender="claude", metadata={"sequence": 1})
-        normal_snap = gw_guard.snapshot(0)
+        normal_snap = gw2.snapshot(0)
         self.assertEqual([(m["seq"], m["text"]) for m in normal_snap["messages"]], [(1, "Normal mesaj")])
         self.assertEqual(normal_snap["last_seq"], 1)
-        # Once an API 7 client polls with sec_after, the legacy upgrade warning clears.
-        v7_snap = gw_guard.wait_snapshot(1, 0.0, sec_after=0, sec_stream=state["sec_stream"])
-        self.assertFalse(v7_snap["security_upgrade_required"])
-        self.assertIsNone(gw_guard.legacy_client_warning())
+
+    def test_api6_upgrade_warning_follows_each_old_phone_not_new_phone_queries(self):
+        """Fides Tur 4: new APK (voice/alarm) is never taken for API 6; a new phone never clears an old one."""
+        gw = self.gateway
+        tok = self.gateway.token
+        new_phone = {"X-Spes-Api": "7", "X-Spes-Client": "phone-b"}
+        self.assertIsNone(gw.legacy_client_warning())
+
+        def state(path="/api/state?after=0&wait=0", headers=None):
+            with self.request(path, token=tok, headers=headers) as response:
+                return json.loads(response.read())
+
+        # New APK: alarm watcher (with sec_after) AND voice polling (WITHOUT sec_after) both send X-Spes-Api.
+        self.assertFalse(state("/api/state?after=0&wait=0&sec_after=0&sec_stream=x", new_phone).get("security_upgrade_required"))
+        self.assertFalse(state("/api/state?after=3&wait=0", new_phone).get("security_upgrade_required"))
+        self.assertIsNone(gw.legacy_client_warning())  # voice polling raised NO false warning
+
+        # Old APK A (no X-Spes-Api header): flagged, warning active.
+        old_a = {"User-Agent": "Dalvik/old-a"}
+        self.assertTrue(state(headers=old_a)["security_upgrade_required"])
+        self.assertIsNotNone(gw.legacy_client_warning())
+
+        # New phone queries (one-shot and long) do NOT clear the warning while the old phone is still connected.
+        state("/api/state?after=0&wait=0&sec_after=0&sec_stream=x", new_phone)
+        state("/api/state?after=3&wait=0", new_phone)
+        self.assertIsNotNone(gw.legacy_client_warning())
+        with self.request("/api/overview", token=tok) as response:
+            overview = json.loads(response.read())
+        self.assertEqual(overview["health"]["status"], "warn")
+        self.assertEqual(overview["health"]["warnings"][0]["title"], gw.legacy_client_warning()["summary_tr"])
+
+        # Warning ends only when the OLD phone stops being seen (TTL), tracked per client.
+        with gw._legacy_client_lock:
+            for key in list(gw._legacy_clients):
+                gw._legacy_clients[key] -= gw.LEGACY_CLIENT_TTL + 1
+        self.assertIsNone(gw.legacy_client_warning())
+        # A second old phone with another identity is tracked separately.
+        state(headers={"User-Agent": "Dalvik/old-b"})
+        self.assertIsNotNone(gw.legacy_client_warning())
+        self.assertEqual(len(gw._legacy_clients), 1)
+
+    def test_desktop_health_paths_share_the_upgrade_warning(self):
+        """Fides Tur 4 P2: chat_status and 'Yeniden kontrol et' (environment_health) use one merge."""
+        gw = self.gateway
+        health = {"status": "ok", "checks": [{"id": "ok", "status": "ok"}]}
+        self.assertEqual(gw.with_upgrade_warning(health), health)  # no old phone: untouched
+        with gw._legacy_client_lock:
+            gw._legacy_clients["old|x"] = time.time()
+        merged = gw.with_upgrade_warning(health)
+        self.assertEqual(merged["status"], "warn")
+        self.assertEqual(merged["checks"][0]["id"], "mobile_apk_upgrade")
+        self.assertEqual(gw.with_upgrade_warning(merged)["checks"].count(merged["checks"][0]), 1)  # idempotent
+        main_source = (Path(mobile_server.__file__).parent / "main.py").read_text(encoding="utf-8")
+        for action in ('if action == "chat_status":', 'if action == "environment_health":'):
+            block = main_source[main_source.index(action):][:900]
+            self.assertIn("with_upgrade_warning", block, action)
 
     def test_long_poll_returns_when_a_new_message_arrives(self):
         def later():

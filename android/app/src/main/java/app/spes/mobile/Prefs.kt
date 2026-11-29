@@ -32,5 +32,14 @@ object Prefs {
     fun saveSecurityCursor(c: Context, stream: String, seq: Int) =
         sp(c).edit().putString("security_stream", stream).putInt("security_seq", seq).apply()
 
-    fun api(c: Context) = SpesApi(url(c), token(c))
+    /** Stable random install id (not secret, not tied to the device); lets the desktop tell phones apart. */
+    fun clientId(c: Context): String {
+        val saved = sp(c).getString("client_id", "") ?: ""
+        if (saved.isNotEmpty()) return saved
+        val fresh = java.util.UUID.randomUUID().toString()
+        sp(c).edit().putString("client_id", fresh).apply()
+        return fresh
+    }
+
+    fun api(c: Context) = SpesApi(url(c), token(c), clientId(c))
 }
