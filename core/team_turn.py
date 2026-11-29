@@ -44,7 +44,11 @@ _GROUP_WORDS = ("beyler", "arkadaşlar", "ekip", "herkes", "hepiniz", "millet", 
 _NAMES = {"claude": ("fatum", "claude"), "codex": ("fides", "codex"), "antigravity": ("eos", "antigravity", "gemini")}
 
 
-_NOT_ONLY = re.compile(r"\b(?:%s)\b[\s,]+değil\b" % "|".join(n for names in _NAMES.values() for n in names))
+def _ruled_out(agent: str, lowered: str) -> bool:
+    """"Claude değil, ..." rules Claude out; "sadece Claude değil, ..." means Claude too."""
+    pattern = r"(\b(?:sadece|yalnız|yalnızca)\s+)?\b(?:%s)\b[\s,]+değil\b" % "|".join(_NAMES[agent])
+    found = re.search(pattern, lowered)
+    return bool(found and not found.group(1))
 
 
 def addressed_agents(text: str) -> list:
@@ -56,12 +60,16 @@ def addressed_agents(text: str) -> list:
     lowered = str(text or "").lower()
     words = set(re.findall(r"[a-zçğıöşü]+", lowered))
     named = [agent for agent, names in _NAMES.items() if words & set(names)]
-    # A group word or a plural "you" asks the whole team even when a name appears too; so does
-    # "Claude değil, hepinize sordum". "Eos, herkesin fikrini sen özetle" stays with Eos (Fides 29 Nov).
+    ruled_out = [agent for agent in named if _ruled_out(agent, lowered)]
+    wanted = [agent for agent in named if agent not in ruled_out]
+    # A group word or a plural "you" asks the whole team even when a name appears too. So does
+    # "Claude değil, hepinize sordum", where nobody else is named; "Eos, herkesin fikrini sen
+    # özetle" and "Claude değil, Eos herkesin ..." stay with Eos (Fides 29 Nov).
     to_group = (words & set(_GROUP_WORDS) or "siz" in words
                 or any(re.search(r"(?:sınız|siniz|sunuz|sünüz)$", w) for w in words)
-                or (_NOT_ONLY.search(lowered) and any(w.startswith(("hepiniz", "herkes")) for w in words)))
-    return named if named and not to_group else list(TEAM)
+                or (ruled_out and not wanted and any(w.startswith(("hepiniz", "herkes")) for w in words)))
+    target = wanted or named
+    return target if target and not to_group else list(TEAM)
 
 
 def clamp_sentences(text: str, limit: int, per_sentence: int = CHARS_PER_SENTENCE) -> str:
@@ -286,8 +294,10 @@ class TeamTurnMixin:
                           "okuyamadığın bir dosya hakkında yalnız bunu söyle, okumadan görüş bildirme.\n")
             results = self._team_parallel({a: (lambda a=a: speak(a, ids[a], heard)) for a in others})
             replies = [results[a] for a in others if results.get(a)]
+        answered = bool(first) + len(replies)
+        status = "completed" if answered == len(agents) else ("partial" if answered else "failed")
         with self._lock:
-            self._finish_turn(first_msg_id, "completed" if first else ("partial" if replies else "failed"))
+            self._finish_turn(first_msg_id, status)  # Stop still wins inside
 
     def _team_failed(self, cid, msg_id, agent, error):
         """Say in the agent's own bubble that it did not answer (never an endless "yazıyor")."""

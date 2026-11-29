@@ -182,6 +182,10 @@ class TeamTurnTests(unittest.TestCase):
         self.assertEqual(addressed_agents("Eos, herkesin fikrini sen özetle."), ["antigravity"])
         self.assertEqual(addressed_agents("Fides, herkesin kullanabileceği bir örnek ver."), ["codex"])
         self.assertEqual(addressed_agents("Claude, hepinize sorduğum soruyu sen özetle."), ["claude"])
+        self.assertEqual(addressed_agents("Claude değil, Eos herkesin fikrini sen özetle."), ["antigravity"])
+        self.assertEqual(addressed_agents("Claude değil, Eos sen söyle"), ["antigravity"])
+        self.assertEqual(addressed_agents("Sadece Claude değil, Eos da söylesin"), ["claude", "antigravity"])
+        self.assertEqual(addressed_agents("Claude değil mi bu?"), ["claude"])
         self.assertEqual(addressed_agents("Evet Claude"), ["claude"])
         self.assertEqual(addressed_agents("selam beyler"), ["claude", "codex", "antigravity"])
         self.assertEqual(addressed_agents("Eos sen ne dersin?"), ["antigravity"])
@@ -218,9 +222,14 @@ class TeamTurnTests(unittest.TestCase):
                 failed = [m for m in bubbles if m["metadata"].get("status") == "failed"]
                 self.assertEqual([m["metadata"]["sender"] for m in failed], list(failing))
                 self.assertTrue(failed[0]["content"])
-                self.assertEqual(turn["status"], "partial" if failing == ("claude",) else "completed")
+                self.assertEqual(turn["status"], "partial")  # some answered, not all
                 if failing == ("claude",):
                     self.assertTrue(all("ŞÖYLE DEDİ" not in c["prompt"] for c in calls))
+
+    def test_a_turn_where_everyone_answers_completes(self):
+        for text, count in (("Merhaba", 3), ("Eos sen ne dersin?", 1)):
+            calls, turn, _ = self._chat_with_failing((), text=text)
+            self.assertEqual((len(calls), turn["status"]), (count, "completed"), text)
 
     def test_a_turn_where_nobody_answers_fails(self):
         calls, turn, bubbles = self._chat_with_failing(("claude", "codex", "antigravity"))
