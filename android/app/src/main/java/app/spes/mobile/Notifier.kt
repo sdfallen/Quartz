@@ -66,11 +66,12 @@ object Notifier {
     }
 
     /** The "call": a high-priority notification whose full-screen intent opens AlertActivity. */
-    fun alarm(c: Context, title: String, text: String) {
+    fun alarm(c: Context, title: String, text: String, conversationId: String = "") {
         val intent = Intent(c, AlertActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(AlertActivity.EXTRA_TITLE, title)
             .putExtra(AlertActivity.EXTRA_TEXT, text)
+            .putExtra(AlertActivity.EXTRA_CONVERSATION_ID, conversationId)
         val pending = PendingIntent.getActivity(c, 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = Notification.Builder(c, CH_ALARM)
             .setSmallIcon(R.drawable.ic_stat_spes)

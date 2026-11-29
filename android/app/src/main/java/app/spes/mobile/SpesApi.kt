@@ -4,6 +4,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
  * Client for the SpeS mobile gateway (mobile_server.py) behind Tailscale Serve.
@@ -30,7 +31,7 @@ class SpesApi(baseUrl: String, private val token: String) {
         val conversationId: String, val title: String, val busy: Boolean,
         val progress: String, val lastSeq: Int, val messages: List<Msg>,
         val mode: String = "collaboration", val working: List<String> = emptyList(), val space: String = "work",
-        val securityLastSeq: Int = 0, val securityAlerts: List<SecurityAlert> = emptyList(),
+        val securityStreamId: String = "", val securityLastSeq: Int = 0, val securityAlerts: List<SecurityAlert> = emptyList(),
     )
 
     data class Agent(val key: String, val persona: String, val model: String, val effort: String,
@@ -54,9 +55,10 @@ class SpesApi(baseUrl: String, private val token: String) {
     data class Conversation(val id: String, val title: String, val agent: String, val space: String = "work")
     data class Conversations(val active: String, val items: List<Conversation>)
 
-    fun state(after: Int = 0, waitSeconds: Int = 0, secAfter: Int? = null): State {
+    fun state(after: Int = 0, waitSeconds: Int = 0, secAfter: Int? = null, secStream: String? = null): State {
         val secPart = if (secAfter != null) "&sec_after=$secAfter" else ""
-        val json = request("GET", "/api/state?after=$after&wait=$waitSeconds$secPart", null, (waitSeconds + 15) * 1000)
+        val streamPart = if (secStream != null) "&sec_stream=${URLEncoder.encode(secStream, "UTF-8")}" else ""
+        val json = request("GET", "/api/state?after=$after&wait=$waitSeconds$secPart$streamPart", null, (waitSeconds + 15) * 1000)
         val conv = json.optJSONObject("conversation") ?: JSONObject()
         val rows = json.optJSONArray("messages")
         val list = ArrayList<Msg>()
@@ -93,6 +95,7 @@ class SpesApi(baseUrl: String, private val token: String) {
             lastSeq = json.optInt("last_seq"), messages = list,
             mode = json.optString("mode", "collaboration"), working = strings(json.optJSONArray("working")),
             space = conv.optString("space", "work"),
+            securityStreamId = json.optString("security_stream_id", ""),
             securityLastSeq = json.optInt("security_last_seq", 0),
             securityAlerts = secList,
         )

@@ -75,6 +75,8 @@ class MobileGateway:
         self.host, self.port = host, port
         self._server = None
         self._attempts = defaultdict(deque)
+        self._legacy_alert_seq = {}  # (conv_id, stream_id, alert_id) -> synthetic seq for API 6 clients
+        self._legacy_high_seq = {}   # conv_id -> highest synthetic seq assigned for API 6 clients
         saved = load_json(ACCESS_FILE, {})
         self.token = str(saved.get("token", "")) if isinstance(saved, dict) else ""
         if len(self.token) < 32:
@@ -88,11 +90,11 @@ class MobileGateway:
             raise LookupError("Ekip sohbeti henüz hazır değil")
         return chat
 
-    def _security_high_alerts(self, chat, sec_after=None):
-        """Conversation-independent high security alerts from Eos · Güvenlik (durable seq)."""
+    def _security_high_alerts(self, chat, sec_after=None, sec_stream=None):
+        """Conversation-independent high security alerts from Eos · Güvenlik (stream ID + durable seq)."""
         store = getattr(chat, "store", None)
         if store is None or not hasattr(store, "list") or not hasattr(store, "get"):
-            return 0, []
+            return "", 0, []
         sec_id = None
         try:
             for item in store.list() or []:
@@ -100,15 +102,16 @@ class MobileGateway:
                     sec_id = item.get("id")
                     break
         except Exception:
-            return 0, []
+            return "", 0, []
         if not sec_id:
-            return 0, []
+            return "", 0, []
+        stream_id = str(sec_id)
         try:
             sec_conv = store.get(sec_id) or {}
         except Exception:
-            return 0, []
+            return stream_id, 0, []
+        all_high = []
         last_sec_seq = 0
-        alerts = []
         for idx, msg in enumerate(sec_conv.get("messages") or []):
             meta = msg.get("metadata") or {}
             alert = meta.get("security_alert")
@@ -116,23 +119,28 @@ class MobileGateway:
                 continue
             seq = int(msg.get("sequence") or meta.get("sequence") or idx + 1)
             last_sec_seq = max(last_sec_seq, seq)
-            if sec_after is not None and seq <= sec_after:
-                continue
-            alerts.append({
+            all_high.append({
                 "id": str(alert.get("id") or msg.get("id") or ""),
                 "seq": seq,
                 "severity": "high",
                 "title": str(alert.get("title") or "Güvenlik uyarısı"),
                 "text": str(msg.get("content") or "")[:4000],
                 "actions": list(alert.get("actions") or []),
-                "conversation_id": sec_id,
+                "conversation_id": stream_id,
                 "notify": str(meta.get("notify") or "call"),
             })
         if sec_after is None:
-            alerts = alerts[-10:]
-        return last_sec_seq, alerts
+            return stream_id, last_sec_seq, all_high[-20:]
+        # Stream recreated (new conversation id) or truncated: never drop new-generation alerts.
+        stream_changed = (sec_stream is not None and str(sec_stream) != stream_id)
+        if stream_changed or last_sec_seq < sec_after:
+            effective_after = 0
+        else:
+            effective_after = sec_after
+        alerts = [a for a in all_high if a["seq"] > effective_after]
+        return stream_id, last_sec_seq, alerts
 
-    def snapshot(self, after=0, sec_after=None):
+    def snapshot(self, after=0, sec_after=None, sec_stream=None):
         """Active conversation, busy flag, messages newer than ``after``, and independent security alerts."""
         chat = self._chat()
         conv = chat.store.get_active() or {}
@@ -167,7 +175,29 @@ class MobileGateway:
             })
         if after <= 0:
             rows = rows[-MAX_MESSAGES:]
-        security_last_seq, security_alerts = self._security_high_alerts(chat, sec_after=sec_after)
+        security_stream_id, security_last_seq, security_alerts = self._security_high_alerts(
+            chat, sec_after=sec_after, sec_stream=sec_stream,
+        )
+        # Backwards compatibility for legacy API 6 APK (which omits sec_after and reads messages only).
+        conv_id = str(conv.get("id") or "")
+        if sec_after is None and security_alerts and conv_id != security_stream_id:
+            for alert in security_alerts:
+                key = (conv_id, security_stream_id, alert["id"])
+                if key not in self._legacy_alert_seq:
+                    next_seq = max(last_seq, self._legacy_high_seq.get(conv_id, 0)) + 1
+                    self._legacy_alert_seq[key] = next_seq
+                    self._legacy_high_seq[conv_id] = next_seq
+                synth_seq = self._legacy_alert_seq[key]
+                last_seq = max(last_seq, synth_seq)
+                if after <= 0 or synth_seq > after:
+                    rows.append({
+                        "id": alert["id"], "seq": synth_seq, "role": "assistant", "sender": "antigravity",
+                        "persona": PERSONA["antigravity"], "step": None, "text": alert["text"],
+                        "model": "", "report": False, "cards": [],
+                        "alert": {"id": alert["id"], "severity": "high",
+                                  "title": alert["title"], "actions": alert["actions"]},
+                        "notify": alert["notify"], "attachments": [], "memory": "", "failed": False,
+                    })
         progress = turn.get("agent_progress") or {}
         working = sorted(a for a, v in progress.items() if isinstance(v, dict) and v.get("status") in {"running", "working", "started"})
         return {"conversation": {"id": conv.get("id"), "title": conv.get("title") or "Sohbet",
@@ -176,18 +206,24 @@ class MobileGateway:
                 "busy": bool(turn.get("active")), "status": turn.get("status") or "idle",
                 "progress": str((turn.get("metadata") or {}).get("progress_step") or ""),
                 "last_seq": last_seq, "messages": rows,
+                "security_stream_id": security_stream_id,
                 "security_last_seq": security_last_seq, "security_alerts": security_alerts}
 
-    def wait_snapshot(self, after=0, wait=0.0, sec_after=None):
+    def wait_snapshot(self, after=0, wait=0.0, sec_after=None, sec_stream=None):
         """Long poll: return as soon as a newer message, busy change or new high security alert arrives."""
-        first = self.snapshot(after, sec_after=sec_after)
+        first = self.snapshot(after, sec_after=sec_after, sec_stream=sec_stream)
         has_new_alert = (sec_after is not None and bool(first["security_alerts"]))
         deadline = time.time() + max(0.0, min(float(wait), 25.0))
         while time.time() < deadline and not first["messages"] and not has_new_alert:
             time.sleep(.2)
-            current = self.snapshot(after, sec_after=sec_after)
-            sec_woke = ((sec_after is not None and bool(current["security_alerts"]))
-                        or (sec_after is None and current["security_last_seq"] > first["security_last_seq"]))
+            current = self.snapshot(after, sec_after=sec_after, sec_stream=sec_stream)
+            sec_woke = (
+                (sec_after is not None and bool(current["security_alerts"]))
+                or (sec_after is None and (
+                    current["security_stream_id"] != first["security_stream_id"]
+                    or current["security_last_seq"] > first["security_last_seq"]
+                ))
+            )
             if current["messages"] or current["busy"] != first["busy"] or sec_woke:
                 return current
         return first
@@ -388,7 +424,8 @@ class MobileGateway:
                         after = int((query.get("after") or ["0"])[0]); wait = float((query.get("wait") or ["0"])[0])
                         raw_sec = (query.get("sec_after") or [None])[0]
                         sec_after = int(raw_sec) if raw_sec is not None else None
-                        self._json(200, gateway.wait_snapshot(after, wait, sec_after=sec_after))
+                        sec_stream = (query.get("sec_stream") or [None])[0]
+                        self._json(200, gateway.wait_snapshot(after, wait, sec_after=sec_after, sec_stream=sec_stream))
                     except ValueError: self._json(400, {"error": "Geçersiz sorgu"})
                     except LookupError as exc: self._json(503, {"error": str(exc)})
                     except Exception: log.exception("Mobile state failed"); self._json(500, {"error": "Durum okunamadı"})

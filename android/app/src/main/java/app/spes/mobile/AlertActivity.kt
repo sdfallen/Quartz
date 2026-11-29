@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 /**
@@ -52,6 +53,7 @@ class AlertActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "SpeS"
         val text = intent.getStringExtra(EXTRA_TEXT) ?: ""
+        val conversationId = intent.getStringExtra(EXTRA_CONVERSATION_ID) ?: ""
         ring()
         handler.postDelayed({ silence() }, 45_000)
         setContent {
@@ -97,6 +99,30 @@ class AlertActivity : ComponentActivity() {
                             },
                             modifier = Modifier.weight(1f).height(56.dp),
                         ) { Text("Konuş", fontSize = 17.sp) }
+                    }
+                    if (conversationId.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = {
+                                silence()
+                                thread {
+                                    runCatching {
+                                        Prefs.api(this@AlertActivity).act(
+                                            "select",
+                                            JSONObject().put("conversation_id", conversationId),
+                                        )
+                                    }
+                                    runOnUiThread {
+                                        startActivity(
+                                            Intent(this@AlertActivity, MainActivity::class.java)
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                                        )
+                                        finish()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                        ) { Text("Eos · Güvenlik'i aç", color = SpesColors.text) }
                     }
                     Spacer(Modifier.height(12.dp))
                     OutlinedButton(onClick = { silence(); finish() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -144,5 +170,6 @@ class AlertActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TITLE = "title"
         const val EXTRA_TEXT = "text"
+        const val EXTRA_CONVERSATION_ID = "conversation_id"
     }
 }

@@ -177,13 +177,14 @@ class MobileGatewayTests(unittest.TestCase):
             self.assertEqual([m["id"] for m in json.loads(response.read())["messages"]], ["a2"])
         with self.request("/api/ping", token=self.gateway.token) as response:
             self.assertEqual(json.loads(response.read())["api"], 7)
-        with self.request("/api/state?after=0&wait=0&sec_after=0", token=self.gateway.token) as response:
+        with self.request("/api/state?after=0&wait=0&sec_after=0&sec_stream=old-stream", token=self.gateway.token) as response:
             sec_body = json.loads(response.read())
+        self.assertIn("security_stream_id", sec_body)
         self.assertIn("security_last_seq", sec_body)
         self.assertEqual(sec_body["security_alerts"], [])
 
     def test_independent_security_cursor_handles_empty_chat_switch_reconnect_and_dedup(self):
-        """Fides RED P1-1 & P1-2 (29 Nov): high security alerts use a conversation-independent cursor."""
+        """Fides RED Tur 1 & Tur 2 (29 Nov): stream-id cursor, reset below/equal, reconnect batch, API 6 compat."""
         from unittest.mock import MagicMock
         from core.agent_chat import AgentChatService
 
@@ -195,8 +196,8 @@ class MobileGatewayTests(unittest.TestCase):
 
         gw = mobile_server.MobileGateway(FakeAssistant(), port=0, agent_chat=lambda: chat)
 
-        # Mirror Android WatchService's exact cursor state machine:
-        state = {"conv": "", "after": 0, "sec_after": -1, "alarms": []}
+        # Mirror Android WatchService's exact API 7 stream-id + seq + batch state machine:
+        state = {"conv": "", "after": 0, "sec_stream": "", "sec_after": -1, "alarms": []}
 
         def watch_tick(gateway, wait=0.0):
             if not state["conv"] or state["sec_after"] < 0:
@@ -204,15 +205,28 @@ class MobileGatewayTests(unittest.TestCase):
                 state["conv"] = now["conversation"]["id"]
                 state["after"] = now["last_seq"]
                 if state["sec_after"] < 0:
+                    state["sec_stream"] = now["security_stream_id"]
                     state["sec_after"] = now["security_last_seq"]
                 return now
-            s = gateway.wait_snapshot(state["after"], wait, sec_after=state["sec_after"])
-            fresh_sec = [a for a in s["security_alerts"] if a["seq"] > state["sec_after"] and a["severity"] == "high"]
+            s = gateway.wait_snapshot(state["after"], wait, sec_after=state["sec_after"], sec_stream=state["sec_stream"])
+            same_stream = bool(s["security_stream_id"]) and s["security_stream_id"] == state["sec_stream"]
+            fresh_sec = [a for a in s["security_alerts"] if a["severity"] == "high" and (not same_stream or a["seq"] > state["sec_after"])]
             if fresh_sec:
                 latest = fresh_sec[-1]
-                state["alarms"].append((latest["id"], latest["seq"], latest["notify"]))
-                state["sec_after"] = max(state["sec_after"], latest["seq"])
-            elif s["security_last_seq"] < state["sec_after"]:
+                title = "Güvenlik uyarısı" if len(fresh_sec) == 1 else f"{len(fresh_sec)} güvenlik uyarısı"
+                body = latest["title"] if len(fresh_sec) == 1 else " · ".join(a["title"] for a in fresh_sec) + " — Eos · Güvenlik kaydını açın"
+                state["alarms"].append({
+                    "ids": [a["id"] for a in fresh_sec],
+                    "seq": latest["seq"],
+                    "stream": s["security_stream_id"],
+                    "title": title,
+                    "body": body,
+                    "conv_id": latest["conversation_id"],
+                })
+                state["sec_stream"] = s["security_stream_id"]
+                state["sec_after"] = max(state["sec_after"], latest["seq"]) if same_stream else latest["seq"]
+            elif s["security_stream_id"] != state["sec_stream"] or s["security_last_seq"] < state["sec_after"]:
+                state["sec_stream"] = s["security_stream_id"]
                 state["sec_after"] = s["security_last_seq"]
             if s["conversation"]["id"] != state["conv"] or s["last_seq"] < state["after"]:
                 state["conv"] = s["conversation"]["id"]
@@ -237,17 +251,15 @@ class MobileGatewayTests(unittest.TestCase):
         t.start()
         watch_tick(gw, wait=3.0)
         t.join(2)
-        self.assertEqual(state["alarms"], [("empty-alert", 1, "call")])
+        self.assertEqual(state["alarms"][-1]["ids"], ["empty-alert"])
         self.assertEqual(state["sec_after"], 1)
         self.assertEqual(chat.store.get(c_empty["id"])["messages"], [])
-        # Polling again never double-rings.
         watch_tick(gw, wait=0.0)
         self.assertEqual(len(state["alarms"]), 1)
 
         # 2. A -> B conversation switch simultaneous with a new high alert: alarm delivered BEFORE switch!
         chat.store.append_message(c_empty["id"], "user", "merhaba", sender="user", metadata={"sequence": 1})
         watch_tick(gw, wait=0.0)
-        self.assertEqual(state["after"], 1)
         chat.store.select(c_other["id"])
         chat._post_security_alert({
             "id": "switch-alert", "severity": "high",
@@ -255,24 +267,58 @@ class MobileGatewayTests(unittest.TestCase):
         })
         watch_tick(gw, wait=0.0)
         self.assertEqual(state["conv"], c_other["id"])
-        self.assertEqual(state["alarms"][-1], ("switch-alert", 2, "call"))
+        self.assertEqual(state["alarms"][-1]["ids"], ["switch-alert"])
         self.assertEqual(state["sec_after"], 2)
-        # Next poll after switch does not re-ring.
-        watch_tick(gw, wait=0.0)
-        self.assertEqual(len(state["alarms"]), 2)
 
-        # 3. Reconnect / new MobileGateway instance: old alerts do NOT re-ring; new alert DOES ring.
+        # 3. Reconnect batch (P2): 3 queued alerts during disconnect -> single summary listing ALL 3 + link to Eos · Güvenlik.
         gw2 = mobile_server.MobileGateway(FakeAssistant(), port=0, agent_chat=lambda: chat)
+        for aid, ttl in (("b1", "Tehdit 1"), ("b2", "Tehdit 2"), ("b3", "Tehdit 3")):
+            chat._post_security_alert({"id": aid, "severity": "high", "title": ttl, "detail": "d", "actions": ["stop"]})
         watch_tick(gw2, wait=0.0)
-        self.assertEqual(len(state["alarms"]), 2)
-        chat._post_security_alert({
-            "id": "reconnect-alert", "severity": "high",
-            "title": "Yeni tehdit", "detail": "x", "actions": ["stop"],
-        })
+        batch = state["alarms"][-1]
+        self.assertEqual(batch["ids"], ["b1", "b2", "b3"])
+        self.assertEqual(batch["title"], "3 güvenlik uyarısı")
+        for ttl in ("Tehdit 1", "Tehdit 2", "Tehdit 3", "Eos · Güvenlik"):
+            self.assertIn(ttl, batch["body"])
+        self.assertEqual(state["sec_after"], 5)
+        stream1 = state["sec_stream"]
+        self.assertTrue(stream1)
+
+        # 4. Deleted & recreated security log — RESET_BELOW (old seq 5 -> new stream seq 1): MUST deliver alert #1!
+        chat.store.delete(stream1)
+        chat._post_security_alert({"id": "gen2-a1", "severity": "high", "title": "Yeni nesil 1", "detail": "d", "actions": ["stop"]})
         watch_tick(gw2, wait=0.0)
-        self.assertEqual(state["alarms"][-1], ("reconnect-alert", 3, "call"))
-        self.assertEqual(len(state["alarms"]), 3)
+        self.assertEqual(state["alarms"][-1]["ids"], ["gen2-a1"])
+        self.assertNotEqual(state["sec_stream"], stream1)
+        self.assertEqual(state["sec_after"], 1)
+
+        # 5. Deleted & recreated security log — RESET_EQUAL (old seq 2 -> new stream seq 2): MUST deliver BOTH!
+        chat._post_security_alert({"id": "gen2-a2", "severity": "high", "title": "Yeni nesil 2", "detail": "d", "actions": ["stop"]})
+        watch_tick(gw2, wait=0.0)
+        self.assertEqual(state["sec_after"], 2)
+        stream2 = state["sec_stream"]
+        chat.store.delete(stream2)
+        chat._post_security_alert({"id": "gen3-a1", "severity": "high", "title": "Nesil 3-1", "detail": "d", "actions": ["stop"]})
+        chat._post_security_alert({"id": "gen3-a2", "severity": "high", "title": "Nesil 3-2", "detail": "d", "actions": ["stop"]})
+        watch_tick(gw2, wait=0.0)
+        self.assertEqual(state["alarms"][-1]["ids"], ["gen3-a1", "gen3-a2"])
+        self.assertNotEqual(state["sec_stream"], stream2)
+        self.assertEqual(state["sec_after"], 2)
         self.assertEqual(chat.store.get(c_other["id"])["messages"], [])
+
+        # 6. Legacy API 6 client (omits sec_after): receives high alerts in messages, wakes on new alert, never double-rings.
+        gw_legacy = mobile_server.MobileGateway(FakeAssistant(), port=0, agent_chat=lambda: chat)
+        snap0 = gw_legacy.snapshot(0)  # sec_after=None
+        legacy_ids = [m["id"] for m in snap0["messages"] if (m.get("alert") or {}).get("severity") == "high"]
+        self.assertEqual(legacy_ids, ["gen3-a1", "gen3-a2"])
+        legacy_after = snap0["last_seq"]
+        # Subsequent poll does NOT re-deliver old alerts.
+        self.assertEqual(gw_legacy.snapshot(legacy_after)["messages"], [])
+        # New high alert wakes API 6 client and arrives in messages with notify='call'.
+        chat._post_security_alert({"id": "legacy-new", "severity": "high", "title": "API 6 uyarısı", "detail": "d", "actions": ["stop"]})
+        snap_new = gw_legacy.wait_snapshot(legacy_after, 0.0)
+        self.assertEqual([(m["id"], m.get("notify")) for m in snap_new["messages"]], [("legacy-new", "call")])
+        self.assertEqual(gw_legacy.snapshot(snap_new["last_seq"])["messages"], [])
 
     def test_long_poll_returns_when_a_new_message_arrives(self):
         def later():

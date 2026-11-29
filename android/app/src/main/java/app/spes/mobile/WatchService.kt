@@ -56,30 +56,43 @@ class WatchService : Service() {
                 val conversation = Prefs.conversation(this)
                 val after = Prefs.lastSeq(this)
                 val secAfter = Prefs.securitySeq(this)
+                val secStream = Prefs.securityStream(this)
                 // First contact: establish independent security cursor + conversation cursor silently.
                 if (conversation.isEmpty() || secAfter < 0) {
                     val now = api.state(0, 0)
                     Prefs.saveCursor(this, now.conversationId, now.lastSeq)
-                    if (secAfter < 0) Prefs.saveSecuritySeq(this, now.securityLastSeq)
+                    if (secAfter < 0) Prefs.saveSecurityCursor(this, now.securityStreamId, now.securityLastSeq)
                     wasBusy = now.busy
                     status(if (now.busy) "Ekip çalışıyor" else "Ekip dinleniyor")
                     continue
                 }
-                val s = api.state(after, 25, secAfter)
+                val s = api.state(after, 25, secAfter, secStream)
                 failures = 0
-                // High security alerts have a conversation-independent cursor: deliver even during
-                // empty chats or A->B switches, and advance security_seq ONLY after delivery.
-                val freshSec = s.securityAlerts.filter { it.seq > secAfter && it.severity == "high" }
+                // High security alerts use a stream-id + seq cursor: survive empty chats, A->B switches,
+                // deleted/recreated security logs, and reconnect batches without silent drops.
+                val sameStream = s.securityStreamId.isNotEmpty() && s.securityStreamId == secStream
+                val freshSec = s.securityAlerts.filter { it.severity == "high" && (!sameStream || it.seq > secAfter) }
                 if (freshSec.isNotEmpty()) {
                     val latest = freshSec.last()
-                    if (Prefs.alarms(this)) {
-                        Notifier.alarm(this, "Güvenlik uyarısı", latest.title.ifBlank { latest.text.take(200) })
+                    val alertTitle = if (freshSec.size == 1) "Güvenlik uyarısı" else "${freshSec.size} güvenlik uyarısı"
+                    val alertBody = if (freshSec.size == 1) {
+                        latest.title.ifBlank { latest.text.take(200) }
                     } else {
-                        Notifier.update(this, "Güvenlik uyarısı", latest.text.take(400))
+                        freshSec.joinToString(" · ") { it.title.ifBlank { it.text.take(80) } }.take(320) +
+                            " — Eos · Güvenlik kaydını açın"
                     }
-                    Prefs.saveSecuritySeq(this, maxOf(secAfter, latest.seq))
-                } else if (s.securityLastSeq < secAfter) {
-                    Prefs.saveSecuritySeq(this, s.securityLastSeq)
+                    if (Prefs.alarms(this)) {
+                        Notifier.alarm(this, alertTitle, alertBody, latest.conversationId)
+                    } else {
+                        Notifier.update(this, alertTitle, alertBody)
+                    }
+                    Prefs.saveSecurityCursor(
+                        this,
+                        s.securityStreamId,
+                        if (sameStream) maxOf(secAfter, latest.seq) else latest.seq,
+                    )
+                } else if (s.securityStreamId != secStream || s.securityLastSeq < secAfter) {
+                    Prefs.saveSecurityCursor(this, s.securityStreamId, s.securityLastSeq)
                 }
                 if (s.conversationId != conversation || s.lastSeq < after) {
                     Prefs.saveCursor(this, s.conversationId, s.lastSeq)

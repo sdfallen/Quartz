@@ -12,7 +12,7 @@ object Prefs {
 
     fun savePairing(c: Context, url: String, token: String) =
         sp(c).edit().putString("url", url).putString("token", token).putInt("last_seq", 0)
-            .putInt("security_seq", -1).putString("conversation", "").apply()
+            .putString("security_stream", "").putInt("security_seq", -1).putString("conversation", "").apply()
 
     fun forget(c: Context) = sp(c).edit().clear().apply()
 
@@ -27,9 +27,10 @@ object Prefs {
     fun saveCursor(c: Context, conversation: String, seq: Int) =
         sp(c).edit().putString("conversation", conversation).putInt("last_seq", seq).apply()
 
+    fun securityStream(c: Context) = sp(c).getString("security_stream", "") ?: ""
     fun securitySeq(c: Context) = sp(c).getInt("security_seq", -1)
-    fun saveSecuritySeq(c: Context, seq: Int) =
-        sp(c).edit().putInt("security_seq", seq).apply()
+    fun saveSecurityCursor(c: Context, stream: String, seq: Int) =
+        sp(c).edit().putString("security_stream", stream).putInt("security_seq", seq).apply()
 
     fun api(c: Context) = SpesApi(url(c), token(c))
 }
