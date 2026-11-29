@@ -186,6 +186,9 @@ class TeamTurnTests(unittest.TestCase):
         self.assertEqual(addressed_agents("Claude değil, Eos sen söyle"), ["antigravity"])
         self.assertEqual(addressed_agents("Sadece Claude değil, Eos da söylesin"), ["claude", "antigravity"])
         self.assertEqual(addressed_agents("Claude değil mi bu?"), ["claude"])
+        self.assertEqual(addressed_agents("Claude değil, yalnız Eos, ne dersiniz?"), ["antigravity"])
+        self.assertEqual(addressed_agents("Claude değil, Fides ve Eos, ne düşünüyorsunuz?"), ["codex", "antigravity"])
+        self.assertEqual(addressed_agents("Claude değil, siz ne dersiniz?"), everyone)
         self.assertEqual(addressed_agents("Evet Claude"), ["claude"])
         self.assertEqual(addressed_agents("selam beyler"), ["claude", "codex", "antigravity"])
         self.assertEqual(addressed_agents("Eos sen ne dersin?"), ["antigravity"])
@@ -225,6 +228,12 @@ class TeamTurnTests(unittest.TestCase):
                 self.assertEqual(turn["status"], "partial")  # some answered, not all
                 if failing == ("claude",):
                     self.assertTrue(all("ŞÖYLE DEDİ" not in c["prompt"] for c in calls))
+
+    def test_a_ruled_out_agent_is_never_called(self):
+        for text, expected in (("Claude değil, yalnız Eos, ne dersiniz?", ["antigravity"]),
+                               ("Claude değil, Fides ve Eos, ne düşünüyorsunuz?", ["antigravity", "codex"])):
+            calls, turn, _ = self._chat_with_failing((), text=text)
+            self.assertEqual((sorted(c["agent"] for c in calls), turn["status"]), (expected, "completed"), text)
 
     def test_a_turn_where_everyone_answers_completes(self):
         for text, count in (("Merhaba", 3), ("Eos sen ne dersin?", 1)):

@@ -62,6 +62,10 @@ def addressed_agents(text: str) -> list:
     named = [agent for agent, names in _NAMES.items() if words & set(names)]
     ruled_out = [agent for agent in named if _ruled_out(agent, lowered)]
     wanted = [agent for agent in named if agent not in ruled_out]
+    if ruled_out and wanted:
+        # "Claude değil, yalnız Eos, ne dersiniz?": one ruled out and one asked for is explicit;
+        # no plural "you" or group word widens it back to the team (Fides 29 Nov).
+        return wanted
     # A group word or a plural "you" asks the whole team even when a name appears too. So does
     # "Claude değil, hepinize sordum", where nobody else is named; "Eos, herkesin fikrini sen
     # özetle" and "Claude değil, Eos herkesin ..." stay with Eos (Fides 29 Nov).
