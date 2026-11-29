@@ -55,16 +55,32 @@ class WatchService : Service() {
                 val api = Prefs.api(this)
                 val conversation = Prefs.conversation(this)
                 val after = Prefs.lastSeq(this)
-                // First contact, or the desktop switched conversation: catch up silently.
-                if (conversation.isEmpty() || after == 0) {
+                val secAfter = Prefs.securitySeq(this)
+                // First contact: establish independent security cursor + conversation cursor silently.
+                if (conversation.isEmpty() || secAfter < 0) {
                     val now = api.state(0, 0)
                     Prefs.saveCursor(this, now.conversationId, now.lastSeq)
+                    if (secAfter < 0) Prefs.saveSecuritySeq(this, now.securityLastSeq)
                     wasBusy = now.busy
                     status(if (now.busy) "Ekip çalışıyor" else "Ekip dinleniyor")
                     continue
                 }
-                val s = api.state(after, 25)
+                val s = api.state(after, 25, secAfter)
                 failures = 0
+                // High security alerts have a conversation-independent cursor: deliver even during
+                // empty chats or A->B switches, and advance security_seq ONLY after delivery.
+                val freshSec = s.securityAlerts.filter { it.seq > secAfter && it.severity == "high" }
+                if (freshSec.isNotEmpty()) {
+                    val latest = freshSec.last()
+                    if (Prefs.alarms(this)) {
+                        Notifier.alarm(this, "Güvenlik uyarısı", latest.title.ifBlank { latest.text.take(200) })
+                    } else {
+                        Notifier.update(this, "Güvenlik uyarısı", latest.text.take(400))
+                    }
+                    Prefs.saveSecuritySeq(this, maxOf(secAfter, latest.seq))
+                } else if (s.securityLastSeq < secAfter) {
+                    Prefs.saveSecuritySeq(this, s.securityLastSeq)
+                }
                 if (s.conversationId != conversation || s.lastSeq < after) {
                     Prefs.saveCursor(this, s.conversationId, s.lastSeq)
                     wasBusy = s.busy
@@ -74,13 +90,10 @@ class WatchService : Service() {
                 val failed = fresh.lastOrNull { it.failed }
                 // "Bitince haber ver": SpeS's finish report rings like a call and is read aloud on Konuş.
                 val report = fresh.lastOrNull { it.report }
-                // Eos's security alerts (14 Nov): high rings like a call, medium is a notification.
-                val danger = fresh.lastOrNull { it.alert?.severity == "high" }
+                // Eos's medium alerts when viewing Eos · Güvenlik directly (high alerts already handled above).
                 val warning = fresh.lastOrNull { it.alert?.severity == "medium" }
                 when {
-                    danger != null && Prefs.alarms(this) ->
-                        Notifier.alarm(this, "Güvenlik uyarısı", danger.alert?.title ?: danger.text.take(200))
-                    danger != null -> Notifier.update(this, "Güvenlik uyarısı", danger.text.take(400))
+                    freshSec.isNotEmpty() -> { /* already delivered via independent security cursor */ }
                     warning != null -> Notifier.update(this, "Güvenlik: " + (warning.alert?.title ?: ""), warning.text.take(400))
                     report != null && Prefs.alarms(this) ->
                         Notifier.alarm(this, if ("başarısız" in report.text) "Görev bitti: başarısız" else "Görev bitti",

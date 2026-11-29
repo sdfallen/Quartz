@@ -70,8 +70,6 @@ class MobileGateway:
         self._pair = None  # [code, expires_at, failures]; one at a time, single use
         self._pair_lock = threading.Lock()
         self._voice_lock = threading.Lock()
-        self._seq_lock = threading.Lock()
-        self._seq_state = {}  # conv_id -> {"map": {(kind, mid): seq}, "last": int, "high_seen": set[str]}
         self._voice_history = []  # last spoken exchanges, memory only
         self._speech = None  # Piper on this computer, started on first use (22 Nov)
         self.host, self.port = host, port
@@ -90,11 +88,11 @@ class MobileGateway:
             raise LookupError("Ekip sohbeti henüz hazır değil")
         return chat
 
-    def _security_high_messages(self, chat, active_cid):
-        """High security alerts stored in Eos · Güvenlik when another conversation is active."""
+    def _security_high_alerts(self, chat, sec_after=None):
+        """Conversation-independent high security alerts from Eos · Güvenlik (durable seq)."""
         store = getattr(chat, "store", None)
         if store is None or not hasattr(store, "list") or not hasattr(store, "get"):
-            return None, []
+            return 0, []
         sec_id = None
         try:
             for item in store.list() or []:
@@ -102,108 +100,74 @@ class MobileGateway:
                     sec_id = item.get("id")
                     break
         except Exception:
-            return None, []
-        if not sec_id or sec_id == active_cid:
-            return sec_id, []
+            return 0, []
+        if not sec_id:
+            return 0, []
         try:
             sec_conv = store.get(sec_id) or {}
         except Exception:
-            return sec_id, []
-        highs = []
+            return 0, []
+        last_sec_seq = 0
+        alerts = []
         for idx, msg in enumerate(sec_conv.get("messages") or []):
             meta = msg.get("metadata") or {}
             alert = meta.get("security_alert")
-            if isinstance(alert, dict) and alert.get("severity") == "high":
-                highs.append((idx, msg))
-        return sec_id, highs
+            if not isinstance(alert, dict) or alert.get("severity") != "high":
+                continue
+            seq = int(msg.get("sequence") or meta.get("sequence") or idx + 1)
+            last_sec_seq = max(last_sec_seq, seq)
+            if sec_after is not None and seq <= sec_after:
+                continue
+            alerts.append({
+                "id": str(alert.get("id") or msg.get("id") or ""),
+                "seq": seq,
+                "severity": "high",
+                "title": str(alert.get("title") or "Güvenlik uyarısı"),
+                "text": str(msg.get("content") or "")[:4000],
+                "actions": list(alert.get("actions") or []),
+                "conversation_id": sec_id,
+                "notify": str(meta.get("notify") or "call"),
+            })
+        if sec_after is None:
+            alerts = alerts[-10:]
+        return last_sec_seq, alerts
 
-    def snapshot(self, after=0):
-        """Active conversation, busy flag and the messages newer than ``after`` (a sequence number)."""
+    def snapshot(self, after=0, sec_after=None):
+        """Active conversation, busy flag, messages newer than ``after``, and independent security alerts."""
         chat = self._chat()
         conv = chat.store.get_active() or {}
-        conv_id = conv.get("id") or ""
         turn = chat.poll_active() or {}
         messages = conv.get("messages") or []
-        sec_id, sec_highs = self._security_high_messages(chat, conv_id)
-
-        with self._seq_lock:
-            state = self._seq_state.setdefault(conv_id, {"map": {}, "last": 0, "high_seen": set(), "initialized": False})
-            seq_map = state["map"]
-            last_seq = state["last"]
-
-            def assign_seq(kind, mid, raw_seq):
-                nonlocal last_seq
-                key = (kind, mid)
-                if key in seq_map:
-                    return seq_map[key]
-                assigned = max(int(raw_seq), last_seq + 1)
-                seq_map[key] = assigned
-                last_seq = max(last_seq, assigned)
-                return assigned
-
-            rows = []
-            for index, message in enumerate(messages):
-                meta = message.get("metadata") or {}
-                raw_seq = int(message.get("sequence") or meta.get("sequence") or index + 1)
-                mid = str(message.get("id") or f"idx-{index}")
-                seq = assign_seq("msg", mid, raw_seq)
-                if after > 0 and seq <= after:
-                    continue
-                sender = str(meta.get("sender") or message.get("sender") or message.get("role") or "")
-                outcome = meta.get("outcome") or {}
-                rows.append({
-                    "id": message.get("id"), "seq": seq, "role": message.get("role"), "sender": sender,
-                    "persona": PERSONA.get(sender.lower(), "SpeS" if sender.lower() in {"quartz", "bot", "assistant"} else ""),
-                    "step": meta.get("team_step"), "text": str(message.get("content") or "")[:4000],
-                    "model": str(meta.get("model") or ""),
-                    "report": bool(meta.get("report")),
-                    # Research cards (14 Nov): already bounded and http(s)-only on the host.
-                    "cards": [c for c in (meta.get("cards") or []) if isinstance(c, dict)][:12],
-                    # Eos's security alert: the phone rings for high ones and shows its actions.
-                    "alert": ({k: meta["security_alert"].get(k) for k in ("id", "severity", "title", "actions")}
-                              if isinstance(meta.get("security_alert"), dict) else None),
-                    **({"notify": meta["notify"]} if meta.get("notify") else {}),
-                    "attachments": [str(a.get("name") or "") for a in (meta.get("attachments") or []) if isinstance(a, dict)][:10],
-                    "memory": ("saved" if (meta.get("memory") or {}).get("saved") else
-                               "secret" if (meta.get("memory") or {}).get("reason") == "secret" else ""),
-                    "failed": meta.get("status") == "failed" or bool(meta.get("error")) or outcome.get("goal_verdict") == "FAILED",
-                })
-
-            security_alerts = []
-            if not state["initialized"] and after <= 0:
-                for _idx, hmsg in sec_highs:
-                    hid = str(hmsg.get("id") or "")
-                    if hid:
-                        state["high_seen"].add(hid)
-                state["initialized"] = True
-            for idx, hmsg in sec_highs:
-                meta = hmsg.get("metadata") or {}
-                alert = meta.get("security_alert") or {}
-                hid = str(hmsg.get("id") or f"sec-{idx}")
-                summary = {
-                    "id": alert.get("id"), "severity": alert.get("severity"),
-                    "title": alert.get("title"), "actions": alert.get("actions") or [],
-                    "conversation_id": sec_id, "notify": meta.get("notify") or "call",
-                }
-                security_alerts.append(summary)
-                if hid in state["high_seen"] and ("sec", hid) not in seq_map:
-                    continue
-                seq = assign_seq("sec", hid, last_seq + 1)
-                state["high_seen"].add(hid)
-                if after > 0 and seq > after:
-                    rows.append({
-                        "id": hmsg.get("id"), "seq": seq, "role": "assistant", "sender": "quartz",
-                        "persona": "Eos", "step": None, "text": str(hmsg.get("content") or "")[:4000],
-                        "model": "", "report": False, "cards": [],
-                        "alert": {k: alert.get(k) for k in ("id", "severity", "title", "actions")},
-                        "notify": meta.get("notify") or "call",
-                        "conversation_id": sec_id,
-                        "attachments": [], "memory": "", "failed": False,
-                    })
-            state["last"] = last_seq
-
+        last_seq = 0
+        rows = []
+        for index, message in enumerate(messages):
+            meta = message.get("metadata") or {}
+            seq = int(message.get("sequence") or meta.get("sequence") or index + 1)
+            last_seq = max(last_seq, seq)
+            if after > 0 and seq <= after:
+                continue
+            sender = str(meta.get("sender") or message.get("sender") or message.get("role") or "")
+            outcome = meta.get("outcome") or {}
+            rows.append({
+                "id": message.get("id"), "seq": seq, "role": message.get("role"), "sender": sender,
+                "persona": PERSONA.get(sender.lower(), "SpeS" if sender.lower() in {"quartz", "bot", "assistant"} else ""),
+                "step": meta.get("team_step"), "text": str(message.get("content") or "")[:4000],
+                "model": str(meta.get("model") or ""),
+                "report": bool(meta.get("report")),
+                # Research cards (14 Nov): already bounded and http(s)-only on the host.
+                "cards": [c for c in (meta.get("cards") or []) if isinstance(c, dict)][:12],
+                # Eos's security alert: kept on messages when viewing Eos · Güvenlik directly.
+                "alert": ({k: meta["security_alert"].get(k) for k in ("id", "severity", "title", "actions")}
+                          if isinstance(meta.get("security_alert"), dict) else None),
+                **({"notify": meta["notify"]} if meta.get("notify") else {}),
+                "attachments": [str(a.get("name") or "") for a in (meta.get("attachments") or []) if isinstance(a, dict)][:10],
+                "memory": ("saved" if (meta.get("memory") or {}).get("saved") else
+                           "secret" if (meta.get("memory") or {}).get("reason") == "secret" else ""),
+                "failed": meta.get("status") == "failed" or bool(meta.get("error")) or outcome.get("goal_verdict") == "FAILED",
+            })
         if after <= 0:
             rows = rows[-MAX_MESSAGES:]
+        security_last_seq, security_alerts = self._security_high_alerts(chat, sec_after=sec_after)
         progress = turn.get("agent_progress") or {}
         working = sorted(a for a, v in progress.items() if isinstance(v, dict) and v.get("status") in {"running", "working", "started"})
         return {"conversation": {"id": conv.get("id"), "title": conv.get("title") or "Sohbet",
@@ -212,16 +176,19 @@ class MobileGateway:
                 "busy": bool(turn.get("active")), "status": turn.get("status") or "idle",
                 "progress": str((turn.get("metadata") or {}).get("progress_step") or ""),
                 "last_seq": last_seq, "messages": rows,
-                "security_alerts": security_alerts[-10:]}
+                "security_last_seq": security_last_seq, "security_alerts": security_alerts}
 
-    def wait_snapshot(self, after=0, wait=0.0):
-        """Long poll: return as soon as a newer message arrives or the busy flag changes."""
-        first = self.snapshot(after)
+    def wait_snapshot(self, after=0, wait=0.0, sec_after=None):
+        """Long poll: return as soon as a newer message, busy change or new high security alert arrives."""
+        first = self.snapshot(after, sec_after=sec_after)
+        has_new_alert = (sec_after is not None and bool(first["security_alerts"]))
         deadline = time.time() + max(0.0, min(float(wait), 25.0))
-        while time.time() < deadline and not first["messages"]:
-            time.sleep(.8)
-            current = self.snapshot(after)
-            if current["messages"] or current["busy"] != first["busy"]:
+        while time.time() < deadline and not first["messages"] and not has_new_alert:
+            time.sleep(.2)
+            current = self.snapshot(after, sec_after=sec_after)
+            sec_woke = ((sec_after is not None and bool(current["security_alerts"]))
+                        or (sec_after is None and current["security_last_seq"] > first["security_last_seq"]))
+            if current["messages"] or current["busy"] != first["busy"] or sec_woke:
                 return current
         return first
 
@@ -408,7 +375,7 @@ class MobileGateway:
                 if not self._authorized(): self._json(401, {"error": "Yetkisiz erişim"}); return
                 if path == "/api/health": self._json(200, {"components": gateway.assistant.health_status()}); return
                 if path == "/api/tasks": self._json(200, gateway.assistant.list_tasks()); return
-                if path == "/api/ping": self._json(200, {"app": "SpeS", "api": 6, "speech": gateway.speech().available()}); return
+                if path == "/api/ping": self._json(200, {"app": "SpeS", "api": 7, "speech": gateway.speech().available()}); return
                 if path in ("/api/overview", "/api/conversations", "/api/memory"):
                     try: self._json(200, gateway.overview() if path == "/api/overview" else
                                     gateway.conversations() if path == "/api/conversations" else {"items": gateway._chat().memory_list()})
@@ -419,7 +386,9 @@ class MobileGateway:
                     query = parse_qs(urlparse(self.path).query)
                     try:
                         after = int((query.get("after") or ["0"])[0]); wait = float((query.get("wait") or ["0"])[0])
-                        self._json(200, gateway.wait_snapshot(after, wait))
+                        raw_sec = (query.get("sec_after") or [None])[0]
+                        sec_after = int(raw_sec) if raw_sec is not None else None
+                        self._json(200, gateway.wait_snapshot(after, wait, sec_after=sec_after))
                     except ValueError: self._json(400, {"error": "Geçersiz sorgu"})
                     except LookupError as exc: self._json(503, {"error": str(exc)})
                     except Exception: log.exception("Mobile state failed"); self._json(500, {"error": "Durum okunamadı"})

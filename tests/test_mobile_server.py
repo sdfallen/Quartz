@@ -175,51 +175,104 @@ class MobileGatewayTests(unittest.TestCase):
         self.assertEqual([m["failed"] for m in body["messages"]], [False, False, True])
         with self.request("/api/state?after=2", token=self.gateway.token) as response:
             self.assertEqual([m["id"] for m in json.loads(response.read())["messages"]], ["a2"])
+        with self.request("/api/ping", token=self.gateway.token) as response:
+            self.assertEqual(json.loads(response.read())["api"], 7)
+        with self.request("/api/state?after=0&wait=0&sec_after=0", token=self.gateway.token) as response:
+            sec_body = json.loads(response.read())
+        self.assertIn("security_last_seq", sec_body)
+        self.assertEqual(sec_body["security_alerts"], [])
 
-    def test_high_security_alert_in_inactive_security_log_rings_phone_and_keeps_seq_monotonic(self):
+    def test_independent_security_cursor_handles_empty_chat_switch_reconnect_and_dedup(self):
+        """Fides RED P1-1 & P1-2 (29 Nov): high security alerts use a conversation-independent cursor."""
         from unittest.mock import MagicMock
         from core.agent_chat import AgentChatService
 
         chat = AgentChatService(MagicMock(), Path(self.directory.name) / "real_chats.json")
         self.addCleanup(chat._diagnostics.close)
-        c1 = chat.store.create("nabıyonuz", space="chat")
-        chat.store.select(c1["id"])
-        chat.store.append_message(c1["id"], "user", "selam", sender="user", metadata={"sequence": 1})
-        chat.store.append_message(c1["id"], "assistant", "merhaba", sender="claude", metadata={"sequence": 2})
+        c_empty = chat.store.create("bos-sohbet", space="chat")
+        c_other = chat.store.create("baska-sohbet", space="chat")
+        chat.store.select(c_empty["id"])
 
         gw = mobile_server.MobileGateway(FakeAssistant(), port=0, agent_chat=lambda: chat)
-        initial = gw.snapshot(after=0)
-        self.assertEqual(initial["last_seq"], 2)
-        self.assertEqual(len(initial["messages"]), 2)
 
-        def post_high_later():
+        # Mirror Android WatchService's exact cursor state machine:
+        state = {"conv": "", "after": 0, "sec_after": -1, "alarms": []}
+
+        def watch_tick(gateway, wait=0.0):
+            if not state["conv"] or state["sec_after"] < 0:
+                now = gateway.snapshot(0)
+                state["conv"] = now["conversation"]["id"]
+                state["after"] = now["last_seq"]
+                if state["sec_after"] < 0:
+                    state["sec_after"] = now["security_last_seq"]
+                return now
+            s = gateway.wait_snapshot(state["after"], wait, sec_after=state["sec_after"])
+            fresh_sec = [a for a in s["security_alerts"] if a["seq"] > state["sec_after"] and a["severity"] == "high"]
+            if fresh_sec:
+                latest = fresh_sec[-1]
+                state["alarms"].append((latest["id"], latest["seq"], latest["notify"]))
+                state["sec_after"] = max(state["sec_after"], latest["seq"])
+            elif s["security_last_seq"] < state["sec_after"]:
+                state["sec_after"] = s["security_last_seq"]
+            if s["conversation"]["id"] != state["conv"] or s["last_seq"] < state["after"]:
+                state["conv"] = s["conversation"]["id"]
+                state["after"] = s["last_seq"]
+                return s
+            state["after"] = max(state["after"], s["last_seq"])
+            return s
+
+        # 0. Initial contact on an EMPTY active chat (after == 0, sec_after == 0).
+        watch_tick(gw)
+        self.assertEqual((state["conv"], state["after"], state["sec_after"]), (c_empty["id"], 0, 0))
+
+        # 1. Empty-chat high alert: wait_snapshot wakes immediately & rings once, never polluting c_empty.
+        def post_empty_alert():
             time.sleep(0.15)
             chat._post_security_alert({
-                "id": "h-2864", "severity": "high",
+                "id": "empty-alert", "severity": "high",
                 "title": "Gizlenmiş PowerShell", "detail": "PID 2864", "actions": ["stop", "ignore"],
             })
 
-        t = threading.Thread(target=post_high_later, daemon=True)
+        t = threading.Thread(target=post_empty_alert, daemon=True)
         t.start()
-        polled = gw.wait_snapshot(after=2, wait=4.0)
+        watch_tick(gw, wait=3.0)
         t.join(2)
-        self.assertEqual(polled["conversation"]["id"], c1["id"])
-        self.assertEqual(polled["last_seq"], 3)
-        self.assertEqual(len(polled["messages"]), 1)
-        alert_msg = polled["messages"][0]
-        self.assertEqual(alert_msg["seq"], 3)
-        self.assertEqual(alert_msg["alert"]["severity"], "high")
-        self.assertEqual(alert_msg["notify"], "call")
-        sec_id = chat.store.special_conversation("security", "Eos · Güvenlik", "work")
-        self.assertEqual(alert_msg["conversation_id"], sec_id)
-        # Active chat storage was NEVER polluted by the alert.
-        self.assertEqual(len(chat.store.get(c1["id"])["messages"]), 2)
-        # Subsequent normal message in active chat gets strictly higher monotonic seq (4 > 3).
-        chat.store.append_message(c1["id"], "assistant", "devam", sender="codex", metadata={"sequence": 3})
-        after_normal = gw.snapshot(after=3)
-        self.assertEqual(after_normal["last_seq"], 4)
-        self.assertEqual([m["text"] for m in after_normal["messages"]], ["devam"])
-        self.assertEqual(after_normal["messages"][0]["seq"], 4)
+        self.assertEqual(state["alarms"], [("empty-alert", 1, "call")])
+        self.assertEqual(state["sec_after"], 1)
+        self.assertEqual(chat.store.get(c_empty["id"])["messages"], [])
+        # Polling again never double-rings.
+        watch_tick(gw, wait=0.0)
+        self.assertEqual(len(state["alarms"]), 1)
+
+        # 2. A -> B conversation switch simultaneous with a new high alert: alarm delivered BEFORE switch!
+        chat.store.append_message(c_empty["id"], "user", "merhaba", sender="user", metadata={"sequence": 1})
+        watch_tick(gw, wait=0.0)
+        self.assertEqual(state["after"], 1)
+        chat.store.select(c_other["id"])
+        chat._post_security_alert({
+            "id": "switch-alert", "severity": "high",
+            "title": "Defender uyarısı", "detail": "Trojan", "actions": ["quarantine"],
+        })
+        watch_tick(gw, wait=0.0)
+        self.assertEqual(state["conv"], c_other["id"])
+        self.assertEqual(state["alarms"][-1], ("switch-alert", 2, "call"))
+        self.assertEqual(state["sec_after"], 2)
+        # Next poll after switch does not re-ring.
+        watch_tick(gw, wait=0.0)
+        self.assertEqual(len(state["alarms"]), 2)
+
+        # 3. Reconnect / new MobileGateway instance: old alerts do NOT re-ring; new alert DOES ring.
+        gw2 = mobile_server.MobileGateway(FakeAssistant(), port=0, agent_chat=lambda: chat)
+        watch_tick(gw2, wait=0.0)
+        self.assertEqual(len(state["alarms"]), 2)
+        chat._post_security_alert({
+            "id": "reconnect-alert", "severity": "high",
+            "title": "Yeni tehdit", "detail": "x", "actions": ["stop"],
+        })
+        watch_tick(gw2, wait=0.0)
+        self.assertEqual(state["alarms"][-1], ("reconnect-alert", 3, "call"))
+        self.assertEqual(len(state["alarms"]), 3)
+        self.assertEqual(chat.store.get(c_other["id"])["messages"], [])
 
     def test_long_poll_returns_when_a_new_message_arrives(self):
         def later():

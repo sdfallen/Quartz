@@ -21,10 +21,16 @@ class SpesApi(baseUrl: String, private val token: String) {
         val fromUser get() = role == "user" || sender == "user"
     }
 
+    data class SecurityAlert(
+        val id: String, val seq: Int, val severity: String, val title: String, val text: String,
+        val actions: List<String>, val conversationId: String, val notify: String = "call",
+    )
+
     data class State(
         val conversationId: String, val title: String, val busy: Boolean,
         val progress: String, val lastSeq: Int, val messages: List<Msg>,
         val mode: String = "collaboration", val working: List<String> = emptyList(), val space: String = "work",
+        val securityLastSeq: Int = 0, val securityAlerts: List<SecurityAlert> = emptyList(),
     )
 
     data class Agent(val key: String, val persona: String, val model: String, val effort: String,
@@ -48,8 +54,9 @@ class SpesApi(baseUrl: String, private val token: String) {
     data class Conversation(val id: String, val title: String, val agent: String, val space: String = "work")
     data class Conversations(val active: String, val items: List<Conversation>)
 
-    fun state(after: Int = 0, waitSeconds: Int = 0): State {
-        val json = request("GET", "/api/state?after=$after&wait=$waitSeconds", null, (waitSeconds + 15) * 1000)
+    fun state(after: Int = 0, waitSeconds: Int = 0, secAfter: Int? = null): State {
+        val secPart = if (secAfter != null) "&sec_after=$secAfter" else ""
+        val json = request("GET", "/api/state?after=$after&wait=$waitSeconds$secPart", null, (waitSeconds + 15) * 1000)
         val conv = json.optJSONObject("conversation") ?: JSONObject()
         val rows = json.optJSONArray("messages")
         val list = ArrayList<Msg>()
@@ -68,12 +75,26 @@ class SpesApi(baseUrl: String, private val token: String) {
                 attachments = strings(m.optJSONArray("attachments")),
             )
         }
+        val secRows = json.optJSONArray("security_alerts")
+        val secList = ArrayList<SecurityAlert>()
+        if (secRows != null) for (i in 0 until secRows.length()) {
+            val a = secRows.getJSONObject(i)
+            secList += SecurityAlert(
+                id = a.optString("id"), seq = a.optInt("seq"), severity = a.optString("severity"),
+                title = a.optString("title"), text = a.optString("text"),
+                actions = strings(a.optJSONArray("actions")),
+                conversationId = a.optString("conversation_id"),
+                notify = a.optString("notify", "call"),
+            )
+        }
         return State(
             conversationId = conv.optString("id"), title = conv.optString("title", "Sohbet"),
             busy = json.optBoolean("busy"), progress = json.optString("progress"),
             lastSeq = json.optInt("last_seq"), messages = list,
             mode = json.optString("mode", "collaboration"), working = strings(json.optJSONArray("working")),
             space = conv.optString("space", "work"),
+            securityLastSeq = json.optInt("security_last_seq", 0),
+            securityAlerts = secList,
         )
     }
 
