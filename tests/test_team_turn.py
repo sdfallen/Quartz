@@ -173,7 +173,12 @@ class TeamTurnTests(unittest.TestCase):
 
     def test_who_answers_small_talk(self):
         from core.team_turn import addressed_agents
-        self.assertEqual(addressed_agents("Merhaba"), ["claude"])
+        everyone = ["claude", "codex", "antigravity"]
+        # Nobody named: the whole team answers (live 29 Nov: only the lead replied to these).
+        for text in ("Merhaba", "nabıyonuz", "hepinize sordum", "napıyonuz lan"):
+            self.assertEqual(addressed_agents(text), everyone, text)
+        self.assertEqual(addressed_agents("Claude değil, hepinize sordum"), everyone)
+        self.assertEqual(addressed_agents("Evet Claude"), ["claude"])
         self.assertEqual(addressed_agents("selam beyler"), ["claude", "codex", "antigravity"])
         self.assertEqual(addressed_agents("Eos sen ne dersin?"), ["antigravity"])
         self.assertEqual(addressed_agents("Fides ve Eos, nasılsınız?"), ["claude", "codex", "antigravity"])

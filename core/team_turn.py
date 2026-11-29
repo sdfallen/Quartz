@@ -8,7 +8,7 @@ Flow (one user turn):
 1. Fatum (Claude, lead developer) posts the plan and who does what.
 2. Fides (Codex) and Eos (Antigravity) criticise it in parallel.
 3. Fatum posts the decision.
-4. Conversation turn: Fatum answers. Task turn: Fatum builds (single writer) while
+4. Conversation turn: everyone answers unless only some are named. Task turn: Fatum builds (single writer) while
    Fides prepares acceptance checks and Eos lists risks in parallel; then Fides
    and Eos check the result in parallel, read-only; Fatum closes.
 
@@ -44,13 +44,18 @@ _NAMES = {"claude": ("fatum", "claude"), "codex": ("fides", "codex"), "antigravi
 
 
 def addressed_agents(text: str) -> list:
-    """Who should answer a chat message: named agents, everyone for a group greeting, else the lead."""
+    """Who answers a chat message: the whole team, unless the user named only some of them.
+
+    29 Nov (user: "only Claude answers"): "nabıyonuz" and "hepinize sordum" reached the lead
+    alone, because everyone else needed a recognised group word. Nobody named now means everyone.
+    """
     words = set(re.findall(r"[a-zçğıöşü]+", str(text or "").lower()))
-    # A group word or a plural "you" ("ne düşünüyorsunuz?", "siz") asks the whole team.
-    if words & set(_GROUP_WORDS) or "siz" in words or any(re.search(r"(?:sınız|siniz|sunuz|sünüz)$", w) for w in words):
-        return list(TEAM)
     named = [agent for agent, names in _NAMES.items() if words & set(names)]
-    return named or [LEAD]
+    # A group word or a plural "you" asks the whole team even when a name appears too.
+    to_group = (words & set(_GROUP_WORDS) or "siz" in words
+                or any(w.startswith(("hepiniz", "herkes")) or re.search(r"(?:sınız|siniz|sunuz|sünüz)$", w)
+                       for w in words))
+    return named if named and not to_group else list(TEAM)
 
 
 def clamp_sentences(text: str, limit: int, per_sentence: int = CHARS_PER_SENTENCE) -> str:
