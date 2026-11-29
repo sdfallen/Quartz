@@ -373,11 +373,12 @@ body.show-panels .inspector { display: flex; }
 @container (max-width: 920px) { .squad-badge { display: none; } }
 @container (max-width: 780px) { .team-limits { display: none; } .status-pill #statusText { display: none; } }
 @container (max-width: 600px) { .status-pill { display: none; } .win-btn { width: 36px; } }
-@container (max-width: 480px) { .chat-title-group { display: none; } }
+@container (max-width: 480px) { .chat-title-group, .titlebar-spacer { display: none; } }
 /* Short windows keep the composer and Stop clear of the start suggestions. */
 @media (max-height: 560px) { .prompt-chips, .empty-state p { display: none; } .empty-state .q-mark { width: 36px; height: 36px; margin-bottom: 2px; } .empty-state h1 { font-size: 19px; } }
 @media (max-width: 1080px) {
-  body.show-panels .inspector { position: fixed; top: 0; right: 0; bottom: 0; z-index: 60; box-shadow: var(--shadow-3); }
+  /* Keep fixed right panel below the 52px topbar so window controls stay clickable (29 Nov). */
+  body.show-panels .inspector { position: fixed; top: 52px; right: 0; bottom: 0; max-width: calc(100vw - 56px); z-index: 60; box-shadow: var(--shadow-3); }
   .perm-hint { display: none; }
 }
 @media (max-width: 820px) {
@@ -747,7 +748,7 @@ body.show-preview .preview-pane { display: flex; }
 .preview-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .preview-link-btn { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 1080px) {
-  body.show-preview .preview-pane { position: fixed; top: 0; right: 0; bottom: 0; width: min(100vw, 720px); z-index: 61; box-shadow: var(--shadow-3); }
+  body.show-preview .preview-pane { position: fixed; top: 52px; right: 0; bottom: 0; width: min(100vw, 720px); z-index: 61; box-shadow: var(--shadow-3); }
 }
 
 /* Direction A (13 Nov, user choice): team strip + wide conversation + on-demand work panel.
@@ -849,6 +850,19 @@ body.show-preview .preview-pane { display: flex; }
 .space-tab { position: relative; z-index: 1; min-width: 92px; height: 28px; padding: 0 12px; border: 0; background: transparent; color: var(--text-3); font: 500 var(--text-sm, 13px)/1 var(--font-ui, inherit); border-radius: 999px; cursor: pointer; transition: color .2s ease; }
 .space-tab[aria-selected="true"] { color: var(--text); }
 .space-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Minimum supported window (360x420): keep space switch and all 4 window buttons inside the topbar (29 Nov). */
+@media (max-width: 560px) {
+  .topbar { padding-left: 6px; gap: 4px; }
+}
+@container (max-width: 420px) {
+  .space-switch { padding: 2px; min-width: 0; flex: 0 1 auto; }
+  .space-thumb { top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); }
+  .space-tab { min-width: 0; height: 26px; padding: 0 8px; font-size: 11.5px; }
+  .win-btn { width: 32px; }
+}
+@container (max-width: 340px) {
+  .space-tab { padding: 0 6px; font-size: 11px; }
+}
 .space-chat-only { display: none; }
 :root[data-space="chat"] .space-chat-only { display: flex; }
 :root[data-space="chat"] p.space-chat-only { display: block; }
