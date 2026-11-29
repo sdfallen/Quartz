@@ -178,11 +178,63 @@ class TeamTurnTests(unittest.TestCase):
         for text in ("Merhaba", "nabıyonuz", "hepinize sordum", "napıyonuz lan"):
             self.assertEqual(addressed_agents(text), everyone, text)
         self.assertEqual(addressed_agents("Claude değil, hepinize sordum"), everyone)
+        # Fides 29 Nov: the group word is the subject of the sentence, one agent is addressed.
+        self.assertEqual(addressed_agents("Eos, herkesin fikrini sen özetle."), ["antigravity"])
+        self.assertEqual(addressed_agents("Fides, herkesin kullanabileceği bir örnek ver."), ["codex"])
+        self.assertEqual(addressed_agents("Claude, hepinize sorduğum soruyu sen özetle."), ["claude"])
         self.assertEqual(addressed_agents("Evet Claude"), ["claude"])
         self.assertEqual(addressed_agents("selam beyler"), ["claude", "codex", "antigravity"])
         self.assertEqual(addressed_agents("Eos sen ne dersin?"), ["antigravity"])
         self.assertEqual(addressed_agents("Fides ve Eos, nasılsınız?"), ["claude", "codex", "antigravity"])
         self.assertEqual(addressed_agents("Fides bugün nasıl?"), ["codex"])
+
+    def _chat_with_failing(self, failing, text="Merhaba", raises=True, full=()):
+        with tempfile.TemporaryDirectory() as directory:
+            chat = make_chat(directory)
+            chat._limit_cache = (float("inf"), set(full))
+            run = TeamRun(chat)
+            record = run._record
+
+            def maybe_fail(agent, kwargs):
+                reply = record(agent, kwargs)
+                if agent not in failing:
+                    return reply
+                if raises:
+                    raise RuntimeError("quota exceeded")
+                return ""
+
+            run._record = maybe_fail
+            turn = run.run(text)
+            chat._diagnostics.close()
+            messages = chat.store.get(turn["conversation_id"])["messages"]
+        return run.calls, turn, [m for m in messages if m["role"] == "assistant"]
+
+    def test_the_others_still_answer_when_one_agent_fails(self):
+        for failing, raises in ((("claude",), True), (("claude",), False), (("antigravity",), True),
+                                (("codex",), False)):
+            with self.subTest(failing=failing, raises=raises):
+                calls, turn, bubbles = self._chat_with_failing(failing, raises=raises)
+                self.assertEqual(sorted(c["agent"] for c in calls), ["antigravity", "claude", "codex"])
+                failed = [m for m in bubbles if m["metadata"].get("status") == "failed"]
+                self.assertEqual([m["metadata"]["sender"] for m in failed], list(failing))
+                self.assertTrue(failed[0]["content"])
+                self.assertEqual(turn["status"], "partial" if failing == ("claude",) else "completed")
+                if failing == ("claude",):
+                    self.assertTrue(all("ŞÖYLE DEDİ" not in c["prompt"] for c in calls))
+
+    def test_a_turn_where_nobody_answers_fails(self):
+        calls, turn, bubbles = self._chat_with_failing(("claude", "codex", "antigravity"))
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(turn["status"], "failed")
+        self.assertEqual([m["metadata"]["status"] for m in bubbles], ["failed"] * 3)
+
+    def test_a_named_unavailable_agent_is_not_replaced_by_another(self):
+        calls, turn, bubbles = self._chat_with_failing((), text="Eos sen ne dersin?", full=("antigravity",))
+        self.assertEqual(calls, [])
+        self.assertEqual(len(bubbles), 1)
+        self.assertEqual(bubbles[0]["metadata"]["sender"], "quartz")
+        self.assertIn("Eos şu an kullanılamıyor", bubbles[0]["content"])
+        self.assertEqual(turn["status"], "partial")
 
     def test_task_turn_only_the_lead_writes_and_checks_run_in_parallel(self):
         with tempfile.TemporaryDirectory() as directory:

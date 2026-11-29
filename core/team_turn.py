@@ -17,6 +17,7 @@ existing writer lock, Stop and evidence rules apply unchanged to every run.
 """
 from __future__ import annotations
 
+import logging
 import re
 import threading
 
@@ -43,18 +44,23 @@ _GROUP_WORDS = ("beyler", "arkadaşlar", "ekip", "herkes", "hepiniz", "millet", 
 _NAMES = {"claude": ("fatum", "claude"), "codex": ("fides", "codex"), "antigravity": ("eos", "antigravity", "gemini")}
 
 
+_NOT_ONLY = re.compile(r"\b(?:%s)\b[\s,]+değil\b" % "|".join(n for names in _NAMES.values() for n in names))
+
+
 def addressed_agents(text: str) -> list:
     """Who answers a chat message: the whole team, unless the user named only some of them.
 
     29 Nov (user: "only Claude answers"): "nabıyonuz" and "hepinize sordum" reached the lead
     alone, because everyone else needed a recognised group word. Nobody named now means everyone.
     """
-    words = set(re.findall(r"[a-zçğıöşü]+", str(text or "").lower()))
+    lowered = str(text or "").lower()
+    words = set(re.findall(r"[a-zçğıöşü]+", lowered))
     named = [agent for agent, names in _NAMES.items() if words & set(names)]
-    # A group word or a plural "you" asks the whole team even when a name appears too.
+    # A group word or a plural "you" asks the whole team even when a name appears too; so does
+    # "Claude değil, hepinize sordum". "Eos, herkesin fikrini sen özetle" stays with Eos (Fides 29 Nov).
     to_group = (words & set(_GROUP_WORDS) or "siz" in words
-                or any(w.startswith(("hepiniz", "herkes")) or re.search(r"(?:sınız|siniz|sunuz|sünüz)$", w)
-                       for w in words))
+                or any(re.search(r"(?:sınız|siniz|sunuz|sünüz)$", w) for w in words)
+                or (_NOT_ONLY.search(lowered) and any(w.startswith(("hepiniz", "herkes")) for w in words)))
     return named if named and not to_group else list(TEAM)
 
 
@@ -224,7 +230,15 @@ class TeamTurnMixin:
         research = any(m.get("id") == user_mid and (m.get("metadata") or {}).get("research")
                        for m in self.store.get(cid).get("messages", []))
         members = self._team_members(cid)
-        agents = [a for a in agents if a in members] or members[:1]
+        chosen = [a for a in agents if a in members]
+        if not chosen:
+            kept = self.store.get_team(cid) or list(TEAM)
+            full = [a for a in agents if a in kept]
+            if full:  # named and switched on, but over its limit (Fides 29 Nov)
+                self._team_unavailable(cid, first_msg_id, full)
+                return
+            chosen = members[:1]  # only passive agents were named: the lead answers (21 Nov)
+        agents = chosen
         if research:
             agents = agents[:1] if LEAD not in agents else [LEAD]  # one researched answer with cards
         lead = LEAD if LEAD in agents else agents[0]
@@ -240,24 +254,71 @@ class TeamTurnMixin:
         say = lambda agent, msg_id, extra="": self._team_say(
             cid, msg_id, agent, self._team_header(agent, space, members) + history_block + rule + extra + user_block, project_id,
             step=0, limit=2, per_sentence=CHAT_CHARS_PER_SENTENCE)
+        others = [a for a in agents if a != lead]
+
+        def speak(agent, msg_id, extra=""):
+            """One of several speakers: its failure is shown in its bubble, the rest still answer."""
+            try:
+                text, error = say(agent, msg_id, extra), None
+            except Exception as exc:
+                if not others:
+                    raise  # the only speaker: the turn itself fails, as before
+                text, error = "", exc
+            if not text:
+                self._team_failed(cid, msg_id, agent, error)
+            return text
+
         self._set_turn_progress(f"{persona_name(lead)} yazıyor…", current_msg_id=first_msg_id)
         # The opening bubble is reused even when the user addressed only Fides or Eos:
         # the stored sender follows the agent that actually answers.
-        first = say(lead, first_msg_id)
-        others = [a for a in agents if a != lead]
-        if others and first and not self._is_turn_cancelled(first_msg_id):
+        first = speak(lead, first_msg_id)
+        replies = []
+        if others and not self._is_turn_cancelled(first_msg_id):
             self._set_turn_progress(" ve ".join(persona_name(a) for a in others) + " yazıyor…",
                                     current_msg_id=first_msg_id)
             ids = {a: self._team_bubble(cid, a, 0, first_msg_id) for a in others}
-            heard = f"\n--- {persona_name(lead).upper()} ŞÖYLE DEDİ ---\n{first}\nOnu tekrar etme; kendi kısa cümleni söyle.\n"
+            heard = (f"\n--- {persona_name(lead).upper()} ŞÖYLE DEDİ ---\n{first}\n"
+                     "Onu tekrar etme; kendi kısa cümleni söyle.\n") if first else ""
             if (self._active_turn or {}).get("attachments"):
                 # Live 14 Nov: Fides answered "görmediğim için doğrulayamıyorum" without opening
                 # the note it could read. Teammates read the files themselves before speaking.
                 heard += ("Kullanıcının eklediği dosyaları önce kendin oku (EKLER bölümündeki araçlarla); "
                           "okuyamadığın bir dosya hakkında yalnız bunu söyle, okumadan görüş bildirme.\n")
-            self._team_parallel({a: (lambda a=a: say(a, ids[a], heard)) for a in others})
+            results = self._team_parallel({a: (lambda a=a: speak(a, ids[a], heard)) for a in others})
+            replies = [results[a] for a in others if results.get(a)]
         with self._lock:
-            self._finish_turn(first_msg_id, "completed" if first else "partial")
+            self._finish_turn(first_msg_id, "completed" if first else ("partial" if replies else "failed"))
+
+    def _team_failed(self, cid, msg_id, agent, error):
+        """Say in the agent's own bubble that it did not answer (never an endless "yazıyor")."""
+        if error is not None:
+            logging.getLogger(__name__).warning("Team reply failed for %s: %s", agent, type(error).__name__)
+        note = (self._format_error(agent, error) if error is not None
+                else f"{persona_name(agent)} şu an yanıt veremedi.")
+        with self._lock:
+            if self._is_turn_cancelled(msg_id):
+                return
+            message = next((m for m in self.store.get(cid).get("messages", []) if m["id"] == msg_id), None)
+            if message is None:
+                return
+            said = str(message.get("content") or "").strip()
+            self.store.update_message_content(cid, msg_id, f"{said}\n\n{note}" if said else note, metadata={
+                "status": "failed", "sender": agent, "agent": agent, "persona": persona_name(agent),
+                "error": str(error) if error is not None else "empty reply"})
+
+    def _team_unavailable(self, cid, msg_id, agents):
+        """The user named only agents that are over their usage limit: SpeS says so and sends the
+        message to nobody else."""
+        who = " ve ".join(persona_name(a) for a in agents)
+        with self._lock:
+            if self._is_turn_cancelled(msg_id):
+                return
+            self.store.update_message_content(cid, msg_id, (
+                f"{who} şu an kullanılamıyor (kullanım hakkı dolu). "
+                "Mesajın başka bir ajana gönderilmedi."), metadata={
+                "status": "completed", "sender": "quartz", "agent": "quartz", "persona": "SpeS",
+                "recipient": "user"})
+            self._finish_turn(msg_id, "partial")
 
     # -- the turn ----------------------------------------------------------
     def _run_team_turn(self, cid, first_msg_id, prompt, project_id, *, write=False, confirm_write=False,
