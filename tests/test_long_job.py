@@ -229,7 +229,7 @@ class GitTests(unittest.TestCase):
         (self.project / "a.gd").write_text("a\n")
         self.git("add", "-A")
         self.git("commit", "-qm", "base")
-        (self.project / "user_draft.txt").write_text("kullanıcının kaydedilmemiş dosyası\n")
+        (self.project / "user_draft.txt").write_text("kullanıcının kaydedilmemiş dosyası\n", encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
