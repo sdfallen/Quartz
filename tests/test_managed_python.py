@@ -573,8 +573,9 @@ class ManagedPythonTests(unittest.TestCase):
         (project / "test_a.py").write_text("", encoding="utf-8")
         made = mp.ensure_project_venv(project, run=self.fake_venv_run())
         ledger, seen = self.run_real_job(project)
-        self.assertEqual(seen["argv"][0], str(made))
-        self.assertEqual(seen["env"]["VIRTUAL_ENV"], str(project / ".venv"))
+        # The job keeps the resolved path; Windows CI's temp folder is an 8.3 short name (RUNNER~1).
+        self.assertEqual(Path(seen["argv"][0]).resolve(), made.resolve())
+        self.assertEqual(Path(seen["env"]["VIRTUAL_ENV"]).resolve(), (project / ".venv").resolve())
         from core.long_job import milestone_prompt, VENV_RULE
         self.assertIn(VENV_RULE, milestone_prompt(ledger, ledger.data["milestones"][0], "claude"))
         from core.cli_installer import cli_environment
