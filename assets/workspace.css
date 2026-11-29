@@ -54,12 +54,13 @@ select option { background: var(--surface-2); color: var(--text); }
 
 /* Main column --------------------------------------------------------- */
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--bg); }
-.topbar { display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 0 0 10px; flex: none; container-type: inline-size; }
-.chat-title-group { min-width: 72px; display: flex; align-items: center; gap: 8px; padding-left: 4px; }
-.chat-conv-title { font: 500 var(--text-md) var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.titlebar-spacer { flex: 1; min-width: 8px; }
-.project-tag { font-size: var(--text-xs); padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
-.status-pill, .squad-badge, .perm-hint { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--text-3); white-space: nowrap; padding: 0 6px; }
+.topbar { display: flex; align-items: center; gap: 6px; height: 52px; padding: 0 0 0 10px; flex: none; container-type: inline-size; overflow: hidden; }
+.space-switch { flex: none; }
+.chat-title-group { flex: 1 1 0; min-width: 0; overflow: hidden; display: flex; align-items: center; gap: 8px; padding-left: 4px; }
+.chat-conv-title { font: 500 var(--text-md) var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.titlebar-spacer { flex: 0 1 8px; min-width: 0; }
+.project-tag { font-size: var(--text-xs); padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; flex: none; }
+.status-pill, .squad-badge, .perm-hint { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); color: var(--text-3); white-space: nowrap; padding: 0 6px; flex: none; }
 .status-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); transition: background var(--t-med) var(--ease); }
 .status-pill.online .dot { background: var(--ok); }
 .status-pill.offline .dot { background: var(--danger); }
@@ -68,8 +69,8 @@ select option { background: var(--surface-2); color: var(--text); }
 .icon-btn:hover { background: var(--surface-2); color: var(--text); }
 .icon-btn:active { transform: scale(.94); }
 body.show-panels #btnPanels { background: var(--surface-3); color: var(--text); }
-.win-controls { display: flex; align-self: stretch; margin-left: 6px; }
-.win-btn { width: 44px; display: flex; align-items: center; justify-content: center; color: var(--text-2); transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+.win-controls { display: flex; align-self: stretch; margin-left: auto; flex: none; }
+.win-btn { width: 44px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--text-2); transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
 .win-btn:hover { background: var(--surface-2); color: var(--text); }
 .win-btn.close:hover { background: var(--stop); color: var(--on-stop); }
 .win-btn:focus-visible { outline-offset: -2px; }
@@ -84,10 +85,10 @@ body.screen-control-active #btnDesktopTaskStop { display: none; }
 .desktop-task-copy { min-width: 0; display: flex; flex-direction: column; font-size: var(--text-xs); color: var(--text-2); }
 .desktop-task-copy strong { font-size: var(--text-sm); font-weight: 500; color: var(--text); }
 
-.chat-stage { flex: 1; min-height: 0; position: relative; display: flex; }
+.chat-stage { flex: 1; min-height: 0; position: relative; display: flex; overflow: hidden; }
 .chat { flex: 1; min-width: 0; overflow-y: auto; overflow-anchor: none; padding: 12px max(16px, calc((100% - var(--measure)) / 2)) 20px; display: flex; flex-direction: column; gap: 22px; mask-image: linear-gradient(to bottom, transparent 0, #000 14px); }
 
-.empty-state { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; }
+.empty-state { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: safe center; overflow-y: auto; gap: 10px; padding: 20px 24px; text-align: center; }
 .chat:empty ~ .empty-state, .chat:has(> .msg[data-welcome="1"]:only-child) ~ .empty-state { display: flex; }
 .chat > .msg[data-welcome="1"] { display: none; }
 .empty-state .q-mark { width: 52px; height: 52px; margin-bottom: 8px; }
@@ -367,8 +368,12 @@ body.show-panels .inspector { display: flex; }
 .intro-credit strong { font-weight: 600; color: var(--text-2); }
 
 /* Width rules --------------------------------------------------------- */
-/* The conversation title outranks status text when the panel narrows the column. */
-@container (max-width: 720px) { .squad-badge, .perm-hint { display: none; } }
+/* Window controls always stay visible; secondary status chips hide first as topbar narrows (29 Nov). */
+@container (max-width: 1020px) { .perm-hint { display: none; } .team-limits .limit-meter { display: none; } }
+@container (max-width: 920px) { .squad-badge { display: none; } }
+@container (max-width: 780px) { .team-limits { display: none; } .status-pill #statusText { display: none; } }
+@container (max-width: 600px) { .status-pill { display: none; } .win-btn { width: 36px; } }
+@container (max-width: 480px) { .chat-title-group { display: none; } }
 /* Short windows keep the composer and Stop clear of the start suggestions. */
 @media (max-height: 560px) { .prompt-chips, .empty-state p { display: none; } .empty-state .q-mark { width: 36px; height: 36px; margin-bottom: 2px; } .empty-state h1 { font-size: 19px; } }
 @media (max-width: 1080px) {
@@ -971,8 +976,13 @@ body.compact .agent-seg-btn { padding: 0 7px; }
    glow), one plain-words promise, large action cards with a title and a hint, a clear door to
    the free chat. Targets stay >= 44 px, focus stays visible, motion respects reduced-motion. */
 .brand { font: 700 18px var(--font-display); letter-spacing: -.01em; }
-.empty-state.face { gap: 12px; padding: 28px 24px 32px; }
-.face-mark { position: relative; width: 104px; height: 104px; margin-bottom: 6px; }
+.empty-state.face { gap: 10px; padding: 20px 24px 24px; justify-content: safe center; overflow-y: auto; }
+/* Avoid showing the small 50px core logo directly above the big 104px hero logo on empty screens (29 Nov). */
+.stream:has(.chat:empty) .core-crystal,
+.stream:has(.chat > .msg[data-welcome="1"]:only-child) .core-crystal { display: none; }
+.stream:has(.chat:empty) .stream-head,
+.stream:has(.chat > .msg[data-welcome="1"]:only-child) .stream-head { padding: 4px 0 2px; }
+.face-mark { position: relative; width: 104px; height: 104px; margin-bottom: 6px; flex: none; }
 .face-mark::before { content: ""; position: absolute; inset: -46px; border-radius: 50%;
   background: radial-gradient(closest-side, rgba(255,122,89,.30), rgba(91,63,217,.20) 55%, transparent 75%);
   filter: blur(6px); z-index: -1; }
@@ -1007,9 +1017,31 @@ body.compact .agent-seg-btn { padding: 0 7px; }
 .face-link { min-height: 32px; padding: 4px 10px; font-size: var(--text-sm); color: var(--text-2);
   text-decoration: underline; text-underline-offset: 3px; }
 .face-link:hover { color: var(--text); }
-@media (max-height: 640px) { .face-mark, .face-mark .q-mark { width: 64px !important; height: 64px !important; }
-  .empty-state.face h1 { font-size: 26px; } .face-cards { margin-top: 8px; } }
-@media (max-height: 560px) { .face-cards, .face-free { display: none; } }
+@media (max-height: 780px) {
+  .empty-state.face { gap: 8px; padding: 12px 20px 16px; }
+  .face-mark, .face-mark .q-mark { width: 72px !important; height: 72px !important; }
+  .face-mark { margin-bottom: 2px; }
+  .empty-state.face h1 { font-size: 28px; }
+  .face-lede { font-size: var(--text-md); }
+  .empty-state.face .face-cards { margin-top: 10px; gap: 8px; }
+  .prompt-chip.face-card { min-height: 54px; padding: 10px 12px; }
+  .face-free { margin-top: 10px; }
+}
+@media (max-height: 660px) {
+  .empty-state.face { gap: 5px; padding: 6px 16px 8px; }
+  .face-mark, .face-mark .q-mark { width: 38px !important; height: 38px !important; }
+  .face-mark { margin-bottom: 0; }
+  .empty-state.face h1 { font-size: 20px; }
+  .face-lede { font-size: var(--text-sm); line-height: 1.35; }
+  .empty-state.face .face-cards { margin-top: 4px; gap: 6px; }
+  .prompt-chip.face-card { min-height: 44px; padding: 6px 10px; gap: 8px; }
+  .face-card-icon { width: 30px; height: 30px; border-radius: 9px; }
+  .face-card-text b { font-size: var(--text-sm); }
+  .face-card-text small { font-size: 11px; }
+  .face-free { margin-top: 6px; }
+}
+@media (max-height: 560px) { .empty-state.face .face-cards, .empty-state.face .face-free { display: none; } }
+@media (max-width: 680px) { .empty-state.face .face-cards.space-work-only { grid-template-columns: 1fr; } }
 body.compact .face-cards, body.compact .face-free { display: none; }
 body.compact .face-mark, body.compact .face-mark .q-mark { width: 56px !important; height: 56px !important; }
 /* The space rules still decide which cards and doors show (these selectors outrank the layout above). */
