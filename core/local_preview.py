@@ -84,6 +84,46 @@ def read_for_panel(root, relative) -> dict:
     return {"kind": "binary", "name": target.name, "size": size}
 
 
+def list_dir_for_panel(root, relative, *, limit: int = 200) -> dict:
+    """List visible, non-secret, link-free files inside an extracted attachment folder (B6)."""
+    target = resolve_inside(root, relative)
+    if not target.is_dir():
+        raise PreviewError("Klasör bulunamadı")
+    base = Path(root).resolve(strict=True)
+    prefix = target.relative_to(base).as_posix().rstrip("/") + "/"
+    entries = []
+    truncated = False
+    for cur_root, dirs, files in os.walk(target):
+        cur = Path(cur_root)
+        # Prune hidden, secret, and symlink directories before descending.
+        dirs[:] = sorted(
+            d for d in dirs
+            if not d.startswith(".") and not SECRET_NAME.match(d) and not _is_link(cur / d)
+        )
+        for name in sorted(files):
+            if name.startswith(".") or SECRET_NAME.match(name):
+                continue
+            item = cur / name
+            if _is_link(item):
+                continue
+            try:
+                resolved = item.resolve(strict=True)
+                if base not in resolved.parents:
+                    continue
+                size = resolved.stat().st_size
+            except OSError:
+                continue
+            rel_path = resolved.relative_to(base).as_posix()
+            if len(entries) >= limit:
+                truncated = True
+                break
+            entries.append({"path": rel_path, "size": size})
+        if truncated:
+            break
+    return {"kind": "archive", "name": target.name, "prefix": prefix,
+            "entries": entries, "truncated": truncated}
+
+
 class _Handler(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass

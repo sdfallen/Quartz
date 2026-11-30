@@ -836,35 +836,48 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
 
     def panel_result(self, cid):
         """The panel's first view after a build: a live page for HTML, else the best file."""
+        from urllib.parse import quote
         from core.local_preview import best_preview_file
         files = self.panel_files(cid)
         best = best_preview_file(files["project"])
+        root = self._project_root(self.store.get(cid))
+        preview_base = ""
+        if root is not None and any(str(f).lower().endswith((".html", ".htm")) for f in files["project"]):
+            preview_base = self.previews.url_for(root)
         open_view = None
         if best:
-            root = self._project_root(self.store.get(cid))
-            if best.lower().endswith((".html", ".htm")) and root is not None:
-                from urllib.parse import quote
-                open_view = {"kind": "web", "file": best, "url": self.previews.url_for(root) + quote(best)}
+            if best.lower().endswith((".html", ".htm")) and preview_base:
+                open_view = {"kind": "web", "file": best, "url": preview_base + quote(best, safe="/")}
             else:
                 open_view = {"kind": "file", "scope": "project", "path": best}
-        return {**files, "open": open_view}
+        return {**files, "preview_base": preview_base, "open": open_view}
 
     def panel_read(self, cid, scope, path, batch=None):
-        """One file for the panel, only from the lists panel_files returns."""
+        """One file (or extracted ZIP entry/listing) for the panel, strictly within panel_files."""
         self._refuse_if_free(cid)
-        from core.local_preview import read_for_panel
+        from core.local_preview import list_dir_for_panel, read_for_panel
         files = self.panel_files(cid)
-        rel = str(path or "")
+        rel = str(path or "").replace("\\", "/")
         if scope == "project":
             if rel not in files["project"]:
                 raise PermissionError("Bu dosya bu sohbetin sonuçlarında yok")
             return read_for_panel(self._project_root(self.store.get(cid)), rel)
         if scope == "attachment":
-            match = next((a for a in files["attachments"] if a["batch"] == batch and a["path"] == rel), None)
-            if match is None or rel.endswith("/"):
-                raise PermissionError("Bu ek bu sohbette yok ya da bir klasör")
             folder = self.attachments.root / re.sub(r"[^A-Za-z0-9_-]", "", cid)[:40] / str(batch)
-            return read_for_panel(folder, rel)
+            exact = next((a for a in files["attachments"] if a["batch"] == batch and a["path"] == rel), None)
+            if exact is not None:
+                if rel.endswith("/"):
+                    return list_dir_for_panel(folder, rel)
+                return read_for_panel(folder, rel)
+            # Child entry strictly inside an attached extracted ZIP directory (B6).
+            in_archive = any(
+                a["batch"] == batch and str(a.get("path") or "").endswith("/")
+                and rel.startswith(str(a["path"])) and not rel.endswith("/")
+                for a in files["attachments"]
+            )
+            if in_archive:
+                return read_for_panel(folder, rel)
+            raise PermissionError("Bu ek bu sohbette yok ya da erişime kapalı")
         raise ValueError("Bilinmeyen kaynak")
 
     # -- Eos, the security watcher (14 Nov) ------------------------------------------

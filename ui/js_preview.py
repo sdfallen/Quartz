@@ -17,6 +17,7 @@ JAVASCRIPT = r"""
   // (live 13 Nov: "localhost:18431/login\r\nalembic.ini..." became one link).
   const PREVIEW_HINT = 'Sayfa boş kalırsa uygulama çerçeve içinde gösterilmeyi engelliyor olabilir; ayrı pencerede açın.';
   let previewUrl = '';
+  let previewReqSeq = 0;
 
   function setPreviewNote(text, tone) {
     previewNote.textContent = text || '';
@@ -27,6 +28,10 @@ JAVASCRIPT = r"""
     document.body.classList.toggle('show-preview', shown);
     btnPreview?.classList.toggle('active', shown);
     btnPreview?.setAttribute('aria-expanded', shown ? 'true' : 'false');
+  }
+
+  function encodeUrlPath(path) {
+    return String(path || '').replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/');
   }
 
   async function checkPreviewUrl(raw) {
@@ -41,12 +46,16 @@ JAVASCRIPT = r"""
 
   async function openPreview(raw) {
     showPreviewPane(true);
+    const reqSeq = ++previewReqSeq;
+    const requested = String(raw ?? '').trim();
     try {
-      const url = await checkPreviewUrl(raw);
+      const url = await checkPreviewUrl(requested);
+      if (reqSeq !== previewReqSeq) return;
       previewUrl = url;
       previewAddress.value = url;
       setPreviewNote('Uygulama yoklanıyor…');
       const probe = await window.pywebview.api.preview_frame_policy(url);
+      if (reqSeq !== previewReqSeq) return;
       const policy = probe.status === 'ok' ? probe.data : 'allowed';
       if (policy === 'unreachable') {
         previewFrame.removeAttribute('src'); previewFrame.hidden = true;
@@ -63,7 +72,12 @@ JAVASCRIPT = r"""
       previewFrame.src = url;
       setPreviewNote(PREVIEW_HINT);
     } catch (err) {
-      setPreviewNote(err.message, 'error');
+      if (reqSeq !== previewReqSeq) return;
+      // Clear any previous working page so the failed target is never confused with an old iframe (B5).
+      previewUrl = '';
+      previewFrame.removeAttribute('src');
+      previewFrame.hidden = true;
+      setPreviewNote(err.message || 'Adres açılamadı', 'error');
     }
   }
 
@@ -229,41 +243,94 @@ JAVASCRIPT = r"""
     const p = document.createElement('p'); p.className = 'work-empty-view'; p.textContent = text;
     workViewer.replaceChildren(p);
   }
-  function showFileView(data, label) {
+  function showFileView(data, label, ctx) {
     const head = document.createElement('div'); head.className = 'viewer-head';
     head.textContent = label + (data.truncated ? ' (ilk 400 KB)' : '');
+    if (data.kind === 'archive') {
+      const entries = Array.isArray(data.entries) ? data.entries : [];
+      if (!entries.length) { viewerMessage(`${label}: bu arşivde gösterilebilecek dosya yok.`); return; }
+      const prefix = String(data.prefix || '');
+      const nodes = [head];
+      for (const entry of entries) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'work-file';
+        const shortName = prefix && String(entry.path || '').startsWith(prefix)
+          ? String(entry.path).slice(prefix.length) : String(entry.path || '');
+        b.textContent = shortName;
+        b.title = String(entry.path || '');
+        b.onclick = () => openPanelFile('attachment', entry.path, (ctx && ctx.batch) || '', shortName, ctx);
+        nodes.push(b);
+      }
+      if (data.truncated) {
+        const note = document.createElement('p'); note.className = 'work-empty-view';
+        note.textContent = 'İlk 200 dosya listelendi.';
+        nodes.push(note);
+      }
+      workViewer.replaceChildren(...nodes);
+      return;
+    }
+    const headerNodes = [head];
+    if (ctx && ctx.archivePath) {
+      const back = document.createElement('button');
+      back.type = 'button'; back.className = 'control-btn';
+      back.textContent = '← Arşive dön';
+      back.onclick = () => openPanelFile('attachment', ctx.archivePath, ctx.batch || '', ctx.archiveLabel || ctx.archivePath);
+      headerNodes.push(back);
+    }
     if (data.kind === 'image') {
       const img = document.createElement('img'); img.className = 'viewer-image'; img.alt = data.name;
       img.src = `data:${data.mime};base64,${data.data}`;
-      workViewer.replaceChildren(head, img);
+      workViewer.replaceChildren(...headerNodes, img);
     } else if (data.kind === 'text' && data.language === 'md') {
       const body = document.createElement('div'); body.className = 'viewer-markdown';
       appendMessageText(body, data.text);
-      workViewer.replaceChildren(head, body);
+      workViewer.replaceChildren(...headerNodes, body);
     } else if (data.kind === 'text') {
       const pre = document.createElement('pre'); pre.className = 'viewer-code'; pre.dataset.language = data.language || '';
       const lines = String(data.text).split('\n');
       pre.textContent = lines.map((line, i) => String(i + 1).padStart(4, ' ') + '  ' + line).join('\n');
-      workViewer.replaceChildren(head, pre);
+      workViewer.replaceChildren(...headerNodes, pre);
     } else {
       viewerMessage(`${data.name}: bu dosya türü panelde gösterilemiyor (${Math.round((data.size || 0) / 1024)} KB).`);
     }
   }
-  async function openPanelFile(scope, path, batch, label) {
+  let panelOpenSeq = 0;
+  async function openPanelFile(scope, path, batch, label, archiveCtx) {
     showPreviewPane(true); setWorkTab('files');
+    const convId = currentConvId || '';
+    const openSeq = ++panelOpenSeq;
+    const isStale = () => openSeq !== panelOpenSeq || (currentConvId || '') !== convId;
     if (scope === 'project' && /\.html?$/i.test(path)) {   // pages are shown live
-      const result = await window.pywebview.api.panel_result(currentConvId || '');
-      if (result.status === 'ok' && result.data.open && result.data.open.kind === 'web') {
-        const base = result.data.open.url.slice(0, result.data.open.url.length - encodeURI(result.data.open.file).length);
-        setWorkTab('preview'); openPreview(base + encodeURI(path)); return;
+      try {
+        const result = await window.pywebview.api.panel_result(convId);
+        if (isStale()) return;
+        const base = (result && result.status === 'ok' && result.data)
+          ? (result.data.preview_base || (result.data.open && result.data.open.kind === 'web'
+            ? new URL('/', result.data.open.url).href : ''))
+          : '';
+        if (base) {
+          setWorkTab('preview');
+          openPreview(base + encodeUrlPath(path));
+          return;
+        }
+      } catch (_) {
+        if (isStale()) return;
       }
     }
-    if (String(path).endsWith('/')) { viewerMessage(`${label}: zip içeriği ajanlara açıldı; tek tek dosya seçimi henüz yok.`); return; }
-    const result = await window.pywebview.api.panel_read(currentConvId || '', scope, path, batch || '');
-    if (result.status !== 'ok') { viewerMessage(String(result.data || 'Dosya açılamadı')); return; }
-    showFileView(result.data, label);
+    try {
+      const result = await window.pywebview.api.panel_read(convId, scope, path, batch || '');
+      if (isStale()) return;
+      if (!result || result.status !== 'ok') { viewerMessage(String((result && result.data) || 'Dosya açılamadı')); return; }
+      const nextCtx = result.data && result.data.kind === 'archive'
+        ? { batch: batch || '', archivePath: path, archiveLabel: label }
+        : archiveCtx || null;
+      showFileView(result.data, label, nextCtx);
+    } catch (err) {
+      if (isStale()) return;
+      viewerMessage(String((err && err.message) || 'Dosya açılamadı'));
+    }
   }
-  function renderPanelFiles() {
+  function renderPanelFiles(errorText) {
     if (!workFilesList) return;
     const rows = [];
     const group = (title) => { const h = document.createElement('div'); h.className = 'work-files-title'; h.textContent = title; return h; };
@@ -278,22 +345,39 @@ JAVASCRIPT = r"""
       b.textContent = item.name || item.path;
       b.onclick = () => openPanelFile('attachment', item.path, item.batch, item.name || item.path); rows.push(b);
     }
-    if (!rows.length) { const p = document.createElement('p'); p.className = 'work-empty-view'; p.textContent = 'Bu sohbette henüz sonuç dosyası ya da ek yok.'; rows.push(p); }
+    if (!rows.length) {
+      const p = document.createElement('p'); p.className = 'work-empty-view';
+      p.textContent = errorText || 'Bu sohbette henüz sonuç dosyası ya da ek yok.';
+      rows.push(p);
+    }
     workFilesList.replaceChildren(...rows);
     const count = document.getElementById('workFilesCount');
     if (count) count.textContent = (panelFiles.project.length + panelFiles.attachments.length) || '';
   }
   let panelConvId = null;
+  let panelFilesReqSeq = 0;
   async function refreshPanelFiles() {
-    if (panelConvId !== currentConvId) {
-      // Another conversation: its files only; the old viewer content goes (live 14 Nov).
-      panelConvId = currentConvId;
+    const convId = currentConvId || '';
+    const reqSeq = ++panelFilesReqSeq;
+    if (panelConvId !== convId) {
+      // Another conversation: immediately clear stale file buttons and invalidate in-flight opens (B1/B2/B3).
+      panelConvId = convId;
+      panelOpenSeq++;
+      panelFiles = {project: [], attachments: []};
+      renderPanelFiles();
       viewerMessage('Ekibin yazdığı bir dosyayı ya da gönderdiğin bir eki seç.');
     }
     try {
-      const result = await window.pywebview.api.panel_result(currentConvId || '');
-      if (result.status === 'ok') { panelFiles = result.data; renderPanelFiles(); return result.data; }
-    } catch (_) {}
+      const result = await window.pywebview.api.panel_result(convId);
+      if (reqSeq !== panelFilesReqSeq || (currentConvId || '') !== convId) return null;
+      if (result && result.status === 'ok') { panelFiles = result.data; renderPanelFiles(); return result.data; }
+      panelFiles = {project: [], attachments: []};
+      renderPanelFiles('Dosya listesi okunamadı: ' + String((result && result.data) || 'bilinmeyen hata'));
+    } catch (err) {
+      if (reqSeq !== panelFilesReqSeq || (currentConvId || '') !== convId) return null;
+      panelFiles = {project: [], attachments: []};
+      renderPanelFiles('Dosya listesi okunamadı: ' + String((err && err.message) || 'bağlantı hatası'));
+    }
     return null;
   }
   // After a build: open the result by itself (a page live, otherwise the best file).
