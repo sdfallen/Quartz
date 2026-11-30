@@ -424,7 +424,7 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
     if (refreshState === 'pending') return 'Bağlantı kesildi veya zaman aşımına uğradı; işlem sonucu belirsiz — host durumu yeniden okunuyor…';
     if (refreshState === 'ok') return 'Bağlantı kesildi veya zaman aşımına uğradı; işlem sonucu belirsiz — host durumu yeniden okundu.';
     if (refreshState === 'failed') return 'Bağlantı kesildi veya zaman aşımına uğradı; işlem sonucu belirsiz — host durumu okunamadı.';
-    return 'Bağlantı kesildi veya zaman aşımına uğradı; işlem tamamlanamadı.';
+    return 'Yanıt alınamadı. İşlem sonucu doğrulanamadı.';
   }
   function syncCardNoteText(noteKey, text, fallbackEl) {
     cardActionNotes.set(noteKey, text);

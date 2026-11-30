@@ -266,24 +266,32 @@ renderMessageBody(bFail, 'İş', msgFail);
 await bFail.querySelectorAll('button').find(b => b.textContent === 'Durdur').onclick();
 const textFail = bFail.querySelector('.security-note')?.textContent || '';
 
-// 3. Report open_page (no host refresh) -> does NOT claim 'yeniden okundu'
+// 3. Report open_folder (no host refresh): host actually opens folder, then reply times out
+const openedFolders = [];
+window.pywebview.api.job_control = async (id, action) => {
+  if (action === 'open_folder') { openedFolders.push(id); return { status: 'error', data: 'timed out' }; }
+  return { status: 'error', data: 'Klasör bulunamadı' };
+};
 const bNone = makeEl('', 'div');
 const msgNone = { role: 'assistant', sender: 'antigravity', metadata: { long_job: 'job-none', report: true, has_web_page: true } };
 let noneReloads = 0;
 loadActiveConversation = async () => { noneReloads++; return true; };
 chatEl.replaceChildren(bNone);
 renderMessageBody(bNone, 'Rapor', msgNone);
-await bNone.querySelectorAll('button').find(b => b.textContent === 'Sayfayı aç').onclick();
+await bNone.querySelectorAll('button').find(b => b.textContent === 'Klasörü aç').onclick();
 const textNone = bNone.querySelector('.security-note')?.textContent || '';
+await bNone.querySelectorAll('button').find(b => b.textContent === 'Sayfayı aç').onclick();
+const textExplicitReject = bNone.querySelector('.security-note')?.textContent || '';
 
-console.log(JSON.stringify({ textOk, textFail, textNone, noneReloads }));
+console.log(JSON.stringify({ textOk, textFail, textNone, textExplicitReject, openedFolders, noneReloads }));
 """)
         self.assertIn("yeniden okundu", out["textOk"])
         self.assertIn("okunamadı", out["textFail"])
         self.assertNotIn("yeniden okundu", out["textFail"])
         self.assertEqual(out["noneReloads"], 0)
-        self.assertNotIn("yeniden okundu", out["textNone"])
-        self.assertIn("tamamlanamadı", out["textNone"])
+        self.assertEqual(out["openedFolders"], ["job-none"])
+        self.assertEqual(out["textNone"], "Yanıt alınamadı. İşlem sonucu doğrulanamadı.")
+        self.assertEqual(out["textExplicitReject"], "Klasör bulunamadı")
 
 
 if __name__ == "__main__":
