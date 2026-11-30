@@ -1174,12 +1174,15 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
   const taskCancelErrors = new Map();
 
   function renderTasks(tasks=[]) {
-    if (!tasks.length) { taskCancelErrors.clear(); taskList.textContent = 'Yerel asistan görevi yok'; return; }
+    const cancelErrors = (typeof taskCancelErrors !== 'undefined') ? taskCancelErrors : null;
+    if (!tasks.length) { if (cancelErrors) cancelErrors.clear(); taskList.textContent = 'Yerel asistan görevi yok'; return; }
     taskList.innerHTML = '';
     const activeIds = new Set(tasks.map(t => t.id));
-    for (const id of [...taskCancelErrors.keys()]) if (!activeIds.has(id)) taskCancelErrors.delete(id);
+    if (cancelErrors) {
+      for (const id of [...cancelErrors.keys()]) if (!activeIds.has(id)) cancelErrors.delete(id);
+    }
     for (const task of tasks.slice(0, 5)) {
-      if (['completed','failed','cancelled'].includes(task.status)) taskCancelErrors.delete(task.id);
+      if (cancelErrors && ['completed','failed','cancelled'].includes(task.status)) cancelErrors.delete(task.id);
       const row = document.createElement('div'); row.className = 'task-row';
       const done = task.steps.filter(s => s.status === 'completed').length;
       const title = document.createElement('div');
@@ -1194,8 +1197,8 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
         const stop = document.createElement('button'); stop.className = 'control-btn';
         stop.textContent = 'İptal';
         const errNote = document.createElement('div'); errNote.className = 'task-error';
-        if (taskCancelErrors.has(task.id)) {
-          errNote.textContent = taskCancelErrors.get(task.id);
+        if (cancelErrors && cancelErrors.has(task.id)) {
+          errNote.textContent = cancelErrors.get(task.id);
           row.appendChild(errNote);
         }
         stop.onclick = async () => {
@@ -1204,16 +1207,16 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
             const r = await window.pywebview.api.cancel_task(task.id);
             if (!r || r.status !== 'ok') {
               const reason = String((r && (r.data || r.message)) || 'Görev iptal edilemedi');
-              taskCancelErrors.set(task.id, reason);
+              if (cancelErrors) cancelErrors.set(task.id, reason);
               errNote.textContent = reason;
               if (!errNote.parentNode) row.appendChild(errNote);
               logLine('Görev iptali başarısız: ' + reason);
             } else {
-              taskCancelErrors.delete(task.id);
+              if (cancelErrors) cancelErrors.delete(task.id);
             }
           } catch (err) {
             const reason = String((err && err.message) || 'Görev iptal edilemedi');
-            taskCancelErrors.set(task.id, reason);
+            if (cancelErrors) cancelErrors.set(task.id, reason);
             errNote.textContent = reason;
             if (!errNote.parentNode) row.appendChild(errNote);
             logLine('Görev iptali başarısız: ' + reason);

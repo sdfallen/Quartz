@@ -117,8 +117,9 @@ JAVASCRIPT = r"""
     document.getElementById('cliMessage').textContent = data.job?.message || '';
     // 27 Nov: SpeS sets up its own tools in the background; say what it is doing, in plain words.
     const auto = data.auto_setup || {};
-    if (auto.state && auto.state !== 'idle') autoContinueError = '';
-    if (!data.job?.message && autoContinueError) {
+    const hasAutoContinueErr = typeof autoContinueError !== 'undefined';
+    if (auto.state && auto.state !== 'idle' && hasAutoContinueErr) autoContinueError = '';
+    if (!data.job?.message && hasAutoContinueErr && autoContinueError) {
       document.getElementById('cliMessage').textContent = autoContinueError;
     }
     const autoLine = document.getElementById('autoSetupLine');
@@ -136,7 +137,7 @@ JAVASCRIPT = r"""
       autoLine.textContent = text; autoLine.hidden = !text;
     }
     if (autoActions) {
-      const choose = ['needs_choice', 'stopped', 'partial'].includes(auto.state) || (auto.state === 'idle' && Boolean(autoContinueError));
+      const choose = ['needs_choice', 'stopped', 'partial'].includes(auto.state) || (auto.state === 'idle' && hasAutoContinueErr && Boolean(autoContinueError));
       autoActions.hidden = !(choose || auto.state === 'running' || auto.state === 'stopping');
       document.getElementById('cliPrepare').hidden = !choose;
       document.getElementById('cliAutoStop').hidden = auto.state !== 'running';
