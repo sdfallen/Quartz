@@ -101,6 +101,8 @@ JAVASCRIPT = r"""
 
   function closePreview() {
     showPreviewPane(false);
+    panelOpenSeq++;
+    panelWorkResultSeq++;
     clearPreviewFrame();
   }
 
@@ -366,6 +368,7 @@ JAVASCRIPT = r"""
   }
   let panelConvId = null;
   let panelFilesReqSeq = 0;
+  let panelWorkResultSeq = 0;
   async function refreshPanelFiles() {
     const convId = currentConvId || '';
     const reqSeq = ++panelFilesReqSeq;
@@ -373,6 +376,7 @@ JAVASCRIPT = r"""
       // Another conversation: immediately clear stale file buttons, preview iframe, and in-flight opens (B1/B2/B3).
       panelConvId = convId;
       panelOpenSeq++;
+      panelWorkResultSeq++;
       clearPreviewFrame();
       panelFiles = {project: [], attachments: []};
       renderPanelFiles();
@@ -393,7 +397,10 @@ JAVASCRIPT = r"""
   }
   // After a build: open the result by itself (a page live, otherwise the best file).
   async function showWorkResult() {
+    const convId = currentConvId || '';
+    const resSeq = ++panelWorkResultSeq;
     const data = await refreshPanelFiles();
+    if (resSeq !== panelWorkResultSeq || (currentConvId || '') !== convId) return false;
     if (!data || !data.open) return false;
     showPreviewPane(true);
     if (data.open.kind === 'web') { setWorkTab('preview'); openPreview(data.open.url); }

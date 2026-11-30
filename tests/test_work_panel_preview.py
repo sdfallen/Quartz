@@ -310,6 +310,64 @@ console.log(JSON.stringify({ afterSwitchInFlight, loadedSrc, afterSwitchLoaded, 
         self.assertTrue(out["afterClose"]["hidden"])
         self.assertNotIn("400 KB", out["archiveHead"])
 
+    def test_b2_close_preview_cancels_in_flight_panel_result_and_show_work_result(self):
+        out = _run_preview_js(r"""
+let checkCalls = 0;
+window.pywebview.api.preview_check_url = async (u) => { checkCalls++; return { status: 'ok', data: u }; };
+window.pywebview.api.preview_frame_policy = async () => ({ status: 'ok', data: 'allowed' });
+
+// 1. openPanelFile('project', 'a.html') waiting on panel_result -> closePreview() -> panel_result resolves
+const dOpen = deferred();
+window.pywebview.api.panel_result = () => dOpen.promise;
+currentConvId = 'conv-a';
+const pOpen = openPanelFile('project', 'a.html', '', 'a.html');
+await flush();
+closePreview();
+dOpen.resolve({
+  status: 'ok',
+  data: { project: ['a.html'], attachments: [], preview_base: 'http://127.0.0.1:4444/', open: { kind: 'web', file: 'a.html', url: 'http://127.0.0.1:4444/a.html' } },
+});
+await pOpen;
+await flush();
+const afterOpenClose = {
+  shown: document.body.classList.contains('show-preview'),
+  src: elements.get('previewFrame').src || null,
+  hidden: elements.get('previewFrame').hidden,
+  checkCalls,
+};
+
+// 2. showWorkResult() waiting on panel_result -> closePreview() -> panel_result resolves
+const dWork = deferred();
+window.pywebview.api.panel_result = () => dWork.promise;
+const pWork = showWorkResult();
+await flush();
+closePreview();
+dWork.resolve({
+  status: 'ok',
+  data: { project: ['b.html'], attachments: [], preview_base: 'http://127.0.0.1:4444/', open: { kind: 'web', file: 'b.html', url: 'http://127.0.0.1:4444/b.html' } },
+});
+const workOpened = await pWork;
+await flush();
+const afterWorkClose = {
+  workOpened,
+  shown: document.body.classList.contains('show-preview'),
+  src: elements.get('previewFrame').src || null,
+  hidden: elements.get('previewFrame').hidden,
+  checkCalls,
+};
+
+console.log(JSON.stringify({ afterOpenClose, afterWorkClose }));
+""")
+        self.assertFalse(out["afterOpenClose"]["shown"])
+        self.assertIsNone(out["afterOpenClose"]["src"])
+        self.assertTrue(out["afterOpenClose"]["hidden"])
+        self.assertEqual(out["afterOpenClose"]["checkCalls"], 0)
+        self.assertFalse(out["afterWorkClose"]["workOpened"])
+        self.assertFalse(out["afterWorkClose"]["shown"])
+        self.assertIsNone(out["afterWorkClose"]["src"])
+        self.assertTrue(out["afterWorkClose"]["hidden"])
+        self.assertEqual(out["afterWorkClose"]["checkCalls"], 0)
+
 
 class WorkPanelPreviewBackendTests(unittest.TestCase):
     def test_b4_preview_server_serves_hash_filename_from_panel_result(self):
