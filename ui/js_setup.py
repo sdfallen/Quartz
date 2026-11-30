@@ -139,7 +139,20 @@ JAVASCRIPT = r"""
     // A choice made on an earlier start: SpeS finishes the missing tools by itself.
     if (auto.state === 'idle' && !autoContinueAsked) {
       autoContinueAsked = true;
-      window.pywebview.api.onboarding_auto('continue').then(() => refreshCliStatus(false)).catch(() => {});
+      window.pywebview.api.onboarding_auto('continue').then((res) => {
+        if (!res || res.status !== 'ok') {
+          throw new Error(String((res && res.data) || 'Otomatik kurulum devam ettirilemedi'));
+        }
+        return refreshCliStatus(false);
+      }).catch((err) => {
+        autoContinueAsked = false;
+        const msg = 'Otomatik kurulum devam ettirilemedi: ' + String((err && err.message) || err || 'bağlantı hatası');
+        document.getElementById('cliMessage').textContent = msg;
+        if (autoActions) {
+          autoActions.hidden = false;
+          document.getElementById('cliPrepare').hidden = false;
+        }
+      });
     }
     const busy = data.job?.state === 'running';
     ['cliValidate','cliAccount','cliInstall'].forEach(id => document.getElementById(id).disabled = busy);
@@ -216,26 +229,96 @@ JAVASCRIPT = r"""
   document.getElementById('cliCheck').onclick = ()=>refreshCliStatus(true);
   document.getElementById('btnCliConnections').onclick = async()=>{ openModalOverlay(document.getElementById('cliSetup'), 'cliProvider'); await refreshCliStatus(true); };
   document.getElementById('cliLater').onclick = ()=>{ clearTimeout(cliPollTimer); closeModalOverlay(document.getElementById('cliSetup')); };
-  document.getElementById('cliPrepare').onclick = async ()=>{
-    await window.pywebview.api.onboarding_auto('prepare'); await refreshCliStatus(false);
-  };
-  document.getElementById('cliAutoStop').onclick = async ()=>{
-    await window.pywebview.api.onboarding_auto('stop'); await refreshCliStatus(false);
-  };
+  function setAutoActionNote(text) {
+    const actions = document.getElementById('autoSetupActions');
+    if (!actions) return;
+    let note = document.getElementById('cliAutoNote');
+    if (!note) {
+      note = document.createElement('span');
+      note.id = 'cliAutoNote';
+      note.className = 'security-note';
+      actions.appendChild(note);
+    }
+    note.textContent = text || '';
+    note.hidden = !text;
+  }
+  async function runAutoSetupAction(button, action, failLabel) {
+    if (button) button.disabled = true;
+    setAutoActionNote('');
+    let errText = '';
+    try {
+      const res = await window.pywebview.api.onboarding_auto(action);
+      if (!res || res.status !== 'ok') {
+        errText = String((res && res.data) || failLabel);
+      }
+    } catch (err) {
+      errText = String((err && err.message) || failLabel);
+    } finally {
+      if (button) button.disabled = false;
+    }
+    try { await refreshCliStatus(false); } catch (_) {}
+    if (errText) {
+      setAutoActionNote(errText);
+      document.getElementById('cliMessage').textContent = errText;
+    }
+  }
+  document.getElementById('cliPrepare').onclick = () => runAutoSetupAction(document.getElementById('cliPrepare'), 'prepare', 'Kurulum başlatılamadı');
+  document.getElementById('cliAutoStop').onclick = () => runAutoSetupAction(document.getElementById('cliAutoStop'), 'stop', 'Kurulum durdurulamadı');
   // 27 Nov: no subscription? Talk for free with official free keys (Ücretsiz sohbet).
-  document.getElementById('cliFree').onclick = ()=>{
-    window.pywebview.api.onboarding_auto('free_only').catch(() => {});
-    clearTimeout(cliPollTimer); closeModalOverlay(document.getElementById('cliSetup'));
-    document.getElementById('btnFreeChatManage')?.click();
+  document.getElementById('cliFree').onclick = async () => {
+    const btn = document.getElementById('cliFree');
+    btn.disabled = true;
+    try {
+      const res = await window.pywebview.api.onboarding_auto('free_only');
+      if (!res || res.status !== 'ok') {
+        throw new Error(String((res && res.data) || 'Ücretsiz sohbet tercihi kaydedilemedi'));
+      }
+      clearTimeout(cliPollTimer);
+      closeModalOverlay(document.getElementById('cliSetup'));
+      document.getElementById('btnFreeChatManage')?.click();
+    } catch (err) {
+      document.getElementById('cliMessage').textContent =
+        String((err && err.message) || 'Ücretsiz sohbet tercihi kaydedilemedi') + ' — tekrar deneyebilirsiniz.';
+    } finally {
+      btn.disabled = false;
+    }
   };
-  document.getElementById('cliContinue').onclick = async()=>{
-    const result = await window.pywebview.api.onboarding_refresh();
-    if (result.status !== 'ok') { document.getElementById('cliMessage').textContent=result.data; return; }
-    closeModalOverlay(document.getElementById('cliSetup'));
-    const provider = cliState?.providers?.gemini?.ready ? 'antigravity' : 'codex';
-    if (currentConvId) await window.pywebview.api.chat_set_agent(currentConvId, provider);
-    syncAgentUI(provider);
-    await loadActiveConversation();
+  function pickReadyAgent(providers) {
+    if (providers?.gemini?.ready) return 'antigravity';
+    if (providers?.codex?.ready) return 'codex';
+    if (providers?.claude?.ready) return 'claude';
+    return null;
+  }
+  document.getElementById('cliContinue').onclick = async () => {
+    const btn = document.getElementById('cliContinue');
+    btn.disabled = true;
+    try {
+      const result = await window.pywebview.api.onboarding_refresh();
+      if (!result || result.status !== 'ok') {
+        document.getElementById('cliMessage').textContent = String((result && result.data) || 'Durum yenilenemedi');
+        return;
+      }
+      const providers = (result.data && result.data.providers) || cliState?.providers || {};
+      const provider = pickReadyAgent(providers);
+      if (!provider) {
+        document.getElementById('cliMessage').textContent = 'Devam etmek için en az bir hazır ajan gerekli.';
+        return;
+      }
+      if (currentConvId) {
+        const setRes = await window.pywebview.api.chat_set_agent(currentConvId, provider);
+        if (!setRes || setRes.status !== 'ok') {
+          document.getElementById('cliMessage').textContent = String((setRes && setRes.data) || 'Ajan seçilemedi');
+          return;
+        }
+      }
+      closeModalOverlay(document.getElementById('cliSetup'));
+      syncAgentUI(provider);
+      await loadActiveConversation();
+    } catch (err) {
+      document.getElementById('cliMessage').textContent = String((err && err.message) || 'Devam edilemedi');
+    } finally {
+      btn.disabled = !Object.values(cliState?.providers || {}).some(p => p && p.ready);
+    }
   };
 
   apiSubmit.addEventListener('click', async () => {
