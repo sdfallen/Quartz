@@ -142,18 +142,37 @@ window.pywebview.api.onboarding_auto = async (action) => {
 renderCliStatus({ providers: {}, auto_setup: { state: 'idle' }, job: { state: 'idle' } });
 await flush();
 await flush();
-const afterFirst = {
+// A subsequent idle redraw (e.g. from poll timer) must NOT auto-retry 'continue'.
+renderCliStatus({ providers: {}, auto_setup: { state: 'idle' }, job: { state: 'idle' } });
+await flush();
+await flush();
+const afterRedraw = {
   autoCalls,
   autoContinueAsked,
-  cliMessage: document.getElementById('cliMessage').textContent,
   prepareHidden: document.getElementById('cliPrepare').hidden,
 };
-console.log(JSON.stringify(afterFirst));
+console.log(JSON.stringify(afterRedraw));
 """)
         self.assertEqual(out["autoCalls"], 1)
-        self.assertFalse(out["autoContinueAsked"])
-        self.assertIn("Ağ geçidi kapalı", out["cliMessage"])
+        self.assertTrue(out["autoContinueAsked"])
         self.assertFalse(out["prepareHidden"])
+
+    def test_a3_backend_forget_choice_raises_on_save_failure(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import core.auto_setup as auto_setup
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_file = Path(tmp) / "auto_setup.json"
+            svc = auto_setup.AutoSetup(installer=None, state_path=state_file, resolve=lambda _t: "ok")
+            svc._save({"consent": {"at": 1}})
+            self.assertTrue(svc.consented())
+            with patch.object(auto_setup, "atomic_write_json", side_effect=OSError("Disk salt okunur")):
+                with self.assertRaises(OSError):
+                    svc.forget_choice()
+            # Old consent is still on disk because the write failed.
+            self.assertTrue(svc.consented())
 
     def test_a5_prepare_and_stop_error_shown_near_button(self):
         out = _run_setup_js(r"""

@@ -103,6 +103,7 @@ JAVASCRIPT = r"""
 
   let cliPollTimer = null;
   let autoContinueAsked = false;
+  let autoContinueError = '';
   let cliState = null;
   function renderCliStatus(data) {
     cliState = data;
@@ -116,6 +117,10 @@ JAVASCRIPT = r"""
     document.getElementById('cliMessage').textContent = data.job?.message || '';
     // 27 Nov: SpeS sets up its own tools in the background; say what it is doing, in plain words.
     const auto = data.auto_setup || {};
+    if (auto.state && auto.state !== 'idle') autoContinueError = '';
+    if (!data.job?.message && autoContinueError) {
+      document.getElementById('cliMessage').textContent = autoContinueError;
+    }
     const autoLine = document.getElementById('autoSetupLine');
     const autoActions = document.getElementById('autoSetupActions');
     if (autoLine) {
@@ -131,7 +136,7 @@ JAVASCRIPT = r"""
       autoLine.textContent = text; autoLine.hidden = !text;
     }
     if (autoActions) {
-      const choose = ['needs_choice', 'stopped', 'partial'].includes(auto.state);
+      const choose = ['needs_choice', 'stopped', 'partial'].includes(auto.state) || (auto.state === 'idle' && Boolean(autoContinueError));
       autoActions.hidden = !(choose || auto.state === 'running' || auto.state === 'stopping');
       document.getElementById('cliPrepare').hidden = !choose;
       document.getElementById('cliAutoStop').hidden = auto.state !== 'running';
@@ -143,10 +148,12 @@ JAVASCRIPT = r"""
         if (!res || res.status !== 'ok') {
           throw new Error(String((res && res.data) || 'Otomatik kurulum devam ettirilemedi'));
         }
+        autoContinueError = '';
         return refreshCliStatus(false);
       }).catch((err) => {
-        autoContinueAsked = false;
+        // Never auto-retry on periodic status redraws; retry only via the user's Prepare button (A4).
         const msg = 'Otomatik kurulum devam ettirilemedi: ' + String((err && err.message) || err || 'bağlantı hatası');
+        autoContinueError = msg;
         document.getElementById('cliMessage').textContent = msg;
         if (autoActions) {
           autoActions.hidden = false;
