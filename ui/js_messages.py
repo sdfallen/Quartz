@@ -419,11 +419,40 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
     const s = String(raw || '').toLowerCase();
     return /timed out|timeout|connection|reset|refused|broken pipe|eof|winerror|socket|köprü|bağlantı|ağ koptu|ipc/.test(s);
   }
-  function formatCardError(raw, fallback) {
-    if (isTransportError(raw)) {
-      return 'Bağlantı kesildi veya zaman aşımına uğradı; işlem sonucu belirsiz — host durumu yeniden okundu.';
+  function formatCardError(raw, fallback, refreshState) {
+    if (!isTransportError(raw)) return String(raw || fallback || 'İşlem tamamlanamadı.');
+    if (refreshState === 'pending') return 'Bağlantı kesildi veya zaman aşımına uğradı; işlem sonucu belirsiz — host durumu yeniden okunuyor…';
+    if (refreshState === 'ok') return 'Bağlantı kesildi veya zaman aşımına uğradı; işlem sonucu belirsiz — host durumu yeniden okundu.';
+    if (refreshState === 'failed') return 'Bağlantı kesildi veya zaman aşımına uğradı; işlem sonucu belirsiz — host durumu okunamadı.';
+    return 'Bağlantı kesildi veya zaman aşımına uğradı; işlem tamamlanamadı.';
+  }
+  function syncCardNoteText(noteKey, text, fallbackEl) {
+    cardActionNotes.set(noteKey, text);
+    if (fallbackEl) fallbackEl.textContent = text;
+    if (typeof chatEl !== 'undefined' && chatEl && typeof chatEl.querySelectorAll === 'function') {
+      chatEl.querySelectorAll('.security-note').forEach(el => {
+        if (el.dataset && el.dataset.noteKey === noteKey) el.textContent = text;
+      });
     }
-    return String(raw || fallback || 'İşlem tamamlanamadı.');
+  }
+  async function handleCardError(noteKey, raw, fallback, showFn, noteEl, shouldRefresh) {
+    if (!shouldRefresh) {
+      const msg = formatCardError(raw, fallback, 'none');
+      showFn(msg);
+      syncCardNoteText(noteKey, msg, noteEl);
+      return msg;
+    }
+    const pendingMsg = formatCardError(raw, fallback, 'pending');
+    showFn(pendingMsg);
+    syncCardNoteText(noteKey, pendingMsg, noteEl);
+    let refreshed = false;
+    if (typeof loadActiveConversation === 'function') {
+      try { refreshed = Boolean(await loadActiveConversation()); } catch (_) { refreshed = false; }
+    }
+    const finalMsg = formatCardError(raw, fallback, refreshed ? 'ok' : 'failed');
+    showFn(finalMsg);
+    syncCardNoteText(noteKey, finalMsg, noteEl);
+    return finalMsg;
   }
 
   function renderMessageBody(bubble, text, msg) {
@@ -487,9 +516,10 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
         row.append(note); bubble.append(row);
       }
       const secNoteKey = 'sec:' + String(alert.id || '');
+      note.dataset.noteKey = secNoteKey;
+      const showSecNote = (text) => { note.textContent = text; if (!note.parentNode) row.append(note); };
       if (!expired && cardActionNotes.has(secNoteKey)) {
-        note.textContent = cardActionNotes.get(secNoteKey);
-        row.append(note);
+        showSecNote(cardActionNotes.get(secNoteKey));
       }
       for (const action of (expired ? [] : alert.actions)) {
         if (!LABEL[action] || action === 'undo') continue;
@@ -500,14 +530,10 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
             const result = await window.pywebview.api.security_act(String(alert.id), action);
             if (!result || result.status !== 'ok') {
               // ipc_send resolves socket/timeout errors as {status:'error', data:'timed out'} (C2).
-              const errMsg = formatCardError(result && (result.data || result.message), 'İşlem sonucu doğrulanamadı.');
-              cardActionNotes.set(secNoteKey, errMsg);
               const stillExpired = Number(alert.expires) > 0 && Number(alert.expires) * 1000 < Date.now();
               row.querySelectorAll('button').forEach(x => { x.disabled = stillExpired; });
-              note.textContent = errMsg;
-              if (!note.parentNode) row.append(note);
+              const errMsg = await handleCardError(secNoteKey, result && (result.data || result.message), 'İşlem sonucu doğrulanamadı.', showSecNote, note, true);
               logLine('Eos: ' + errMsg);
-              if (typeof loadActiveConversation === 'function') { try { await loadActiveConversation(); } catch (_) {} }
               return;
             }
             const data = result.data && typeof result.data === 'object' ? result.data : {};
@@ -515,25 +541,19 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
             if (data.ok) {
               cardActionNotes.delete(secNoteKey);
               row.querySelectorAll('button').forEach(x => x.remove());
-              note.textContent = action === 'ignore' ? 'Yoksayıldı.' : said;
-              if (!note.parentNode) row.append(note);
+              showSecNote(action === 'ignore' ? 'Yoksayıldı.' : said);
             } else {
               cardActionNotes.set(secNoteKey, said);
               row.querySelectorAll('button').forEach(x => { x.disabled = false; });
-              note.textContent = said;
-              if (!note.parentNode) row.append(note);
+              showSecNote(said);
             }
             logLine('Eos: ' + said);
           } catch (err) {
             // Bridge error: never auto-retry a security action; re-read host state and unlock if still valid (C2).
             const stillExpired = Number(alert.expires) > 0 && Number(alert.expires) * 1000 < Date.now();
             row.querySelectorAll('button').forEach(x => { x.disabled = stillExpired; });
-            const errMsg = formatCardError(err && err.message, 'Bağlantı kesildi; işlem sonucu belirsiz.');
-            cardActionNotes.set(secNoteKey, errMsg);
-            note.textContent = errMsg;
-            if (!note.parentNode) row.append(note);
+            const errMsg = await handleCardError(secNoteKey, err && err.message, 'Bağlantı kesildi; işlem sonucu belirsiz.', showSecNote, note, true);
             logLine('Eos: ' + errMsg);
-            if (typeof loadActiveConversation === 'function') { try { await loadActiveConversation(); } catch (_) {} }
           }
         };
         row.append(b);
@@ -546,6 +566,8 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
       const skillNoteKey = 'skill:' + String(override.id);
       const row = document.createElement('div'); row.className = 'security-actions';
       const note = document.createElement('span'); note.className = 'security-note';
+      note.dataset.noteKey = skillNoteKey;
+      const showSkillNote = (text) => { note.textContent = text; if (!note.parentNode) row.append(note); };
       const b = document.createElement('button'); b.type = 'button'; b.className = 'control-btn skill-override-btn';
       b.textContent = 'Yine de kur (benim onayımla)';
       b.title = 'Ekibin itirazını okudun ve skill\'i yine de rafa eklemek istiyorsun. Betikler yine kendiliğinden çalıştırılmaz.';
@@ -554,37 +576,25 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
         try {
           const r = await window.pywebview.api.skill_override(currentConvId || '', String(override.id));
           if (!r || r.status !== 'ok') {
-            const errMsg = formatCardError(r && (r.data || r.message), 'Onay iletilemedi; durum belirsiz.');
-            cardActionNotes.set(skillNoteKey, errMsg);
             b.disabled = false;
-            note.textContent = errMsg;
-            if (!note.parentNode) row.append(note);
+            const errMsg = await handleCardError(skillNoteKey, r && (r.data || r.message), 'Onay iletilemedi; durum belirsiz.', showSkillNote, note, true);
             logLine('SpeS: ' + errMsg);
-            if (typeof loadActiveConversation === 'function') { try { await loadActiveConversation(); } catch (_) {} }
             return;
           }
           const data = r.data && typeof r.data === 'object' ? r.data : {};
           const said = String(data.message || r.data || (data.ok ? 'Kurulum onaylandı.' : 'İşlem tamamlanamadı.'));
           if (data.ok) cardActionNotes.delete(skillNoteKey); else cardActionNotes.set(skillNoteKey, said);
-          note.textContent = said;
-          if (!note.parentNode) row.append(note);
+          showSkillNote(said);
           if (!data.ok) b.disabled = false;
           logLine('SpeS: ' + said);
         } catch (err) {
           b.disabled = false;
-          const errMsg = formatCardError(err && err.message, 'Onay iletilemedi; durum belirsiz.');
-          cardActionNotes.set(skillNoteKey, errMsg);
-          note.textContent = errMsg;
-          if (!note.parentNode) row.append(note);
+          const errMsg = await handleCardError(skillNoteKey, err && err.message, 'Onay iletilemedi; durum belirsiz.', showSkillNote, note, true);
           logLine('SpeS: ' + errMsg);
-          if (typeof loadActiveConversation === 'function') { try { await loadActiveConversation(); } catch (_) {} }
         }
       };
       row.append(b);
-      if (cardActionNotes.has(skillNoteKey)) {
-        note.textContent = cardActionNotes.get(skillNoteKey);
-        row.append(note);
-      }
+      if (cardActionNotes.has(skillNoteKey)) showSkillNote(cardActionNotes.get(skillNoteKey));
       bubble.append(row);
     }
     const longJob = msg?.metadata?.long_job;
@@ -593,6 +603,7 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
       const jobNoteKey = 'job:' + String(longJob);
       const row = document.createElement('div'); row.className = 'long-job-actions';
       const jobNote = document.createElement('span'); jobNote.className = 'security-note';
+      jobNote.dataset.noteKey = jobNoteKey;
       const showJobNote = (text) => {
         jobNote.textContent = text;
         if (!jobNote.parentNode) row.append(jobNote);
@@ -607,22 +618,12 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
             if (status) { showJobNote(String(status)); logLine('Uzun iş: ' + String(status)); }
           } else {
             const rawErr = r && (r.data || r.message);
-            const msgText = isTransportError(rawErr) ? formatCardError(rawErr, failLabel) : String(rawErr || failLabel);
-            cardActionNotes.set(jobNoteKey, msgText);
-            showJobNote(msgText);
+            const msgText = await handleCardError(jobNoteKey, rawErr, failLabel, showJobNote, jobNote, refreshOnError);
             logLine('Uzun iş: ' + msgText);
-            if (refreshOnError && typeof loadActiveConversation === 'function') {
-              try { await loadActiveConversation(); } catch (_) {}
-            }
           }
         } catch (err) {
-          const errMsg = formatCardError(err && err.message, failLabel);
-          cardActionNotes.set(jobNoteKey, errMsg);
-          showJobNote(errMsg);
+          const errMsg = await handleCardError(jobNoteKey, err && err.message, failLabel, showJobNote, jobNote, refreshOnError);
           logLine('Uzun iş: ' + errMsg);
-          if (refreshOnError && typeof loadActiveConversation === 'function') {
-            try { await loadActiveConversation(); } catch (_) {}
-          }
         } finally {
           button.disabled = false;
         }

@@ -240,6 +240,51 @@ console.log(JSON.stringify({ calls, hostReloads, jobNoteAfter, secNoteAfter, ski
             self.assertIn("belirsiz", note.lower())
         self.assertIn("Süreç durduruldu", out["resolvedText"])
 
+    def test_c_error_text_matches_actual_refresh_outcome_ok_failed_and_none(self):
+        out = _run_messages_js(r"""
+window.pywebview.api.job_control = async () => ({ status: 'error', data: 'timed out' });
+// 1. Refresh succeeds -> says 'yeniden okundu' on live re-rendered card in chatEl
+let bOk = makeEl('', 'div');
+const msgOk = { role: 'assistant', sender: 'antigravity', metadata: { long_job: 'job-ok' } };
+loadActiveConversation = async () => {
+  bOk = makeEl('', 'div');
+  chatEl.replaceChildren(bOk);
+  renderMessageBody(bOk, 'İş', msgOk);
+  return true;
+};
+chatEl.replaceChildren(bOk);
+renderMessageBody(bOk, 'İş', msgOk);
+await bOk.querySelectorAll('button').find(b => b.textContent === 'Durdur').onclick();
+const textOk = bOk.querySelector('.security-note')?.textContent || '';
+
+// 2. Refresh fails (returns false) -> says 'okunamadı', NOT 'yeniden okundu'
+const bFail = makeEl('', 'div');
+const msgFail = { role: 'assistant', sender: 'antigravity', metadata: { long_job: 'job-fail' } };
+loadActiveConversation = async () => false;
+chatEl.replaceChildren(bFail);
+renderMessageBody(bFail, 'İş', msgFail);
+await bFail.querySelectorAll('button').find(b => b.textContent === 'Durdur').onclick();
+const textFail = bFail.querySelector('.security-note')?.textContent || '';
+
+// 3. Report open_page (no host refresh) -> does NOT claim 'yeniden okundu'
+const bNone = makeEl('', 'div');
+const msgNone = { role: 'assistant', sender: 'antigravity', metadata: { long_job: 'job-none', report: true, has_web_page: true } };
+let noneReloads = 0;
+loadActiveConversation = async () => { noneReloads++; return true; };
+chatEl.replaceChildren(bNone);
+renderMessageBody(bNone, 'Rapor', msgNone);
+await bNone.querySelectorAll('button').find(b => b.textContent === 'Sayfayı aç').onclick();
+const textNone = bNone.querySelector('.security-note')?.textContent || '';
+
+console.log(JSON.stringify({ textOk, textFail, textNone, noneReloads }));
+""")
+        self.assertIn("yeniden okundu", out["textOk"])
+        self.assertIn("okunamadı", out["textFail"])
+        self.assertNotIn("yeniden okundu", out["textFail"])
+        self.assertEqual(out["noneReloads"], 0)
+        self.assertNotIn("yeniden okundu", out["textNone"])
+        self.assertIn("tamamlanamadı", out["textNone"])
+
 
 if __name__ == "__main__":
     unittest.main()
