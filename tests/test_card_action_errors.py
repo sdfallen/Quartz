@@ -182,6 +182,64 @@ console.log(JSON.stringify({ threw, disabled: row.querySelector('button').disabl
         self.assertGreaterEqual(out["taskPolls"], 1)
         self.assertIn("Görev zaten tamamlandı", out["rowText"])
 
+    def test_c1_c2_c3_ipc_resolved_timeout_refreshes_host_translates_turkish_and_survives_rerender(self):
+        out = _run_messages_js(r"""
+let calls = { job: 0, sec: 0, skill: 0 };
+window.pywebview.api.job_control = async () => { calls.job++; return { status: 'error', data: 'timed out' }; };
+window.pywebview.api.security_act = async () => { calls.sec++; return { status: 'error', data: 'timed out' }; };
+window.pywebview.api.skill_override = async () => { calls.skill++; return { status: 'error', data: 'timed out' }; };
+
+let currentRender = null;
+loadActiveConversation = async () => {
+  hostReloads++;
+  if (currentRender) currentRender();
+  return true;
+};
+
+// 1. Long job Stop with resolved ipc_send timeout + real re-render
+let jobBubble = makeEl('', 'div');
+const jobMsg = { role: 'assistant', sender: 'antigravity', metadata: { long_job: 'job-t' } };
+currentRender = () => { jobBubble = makeEl('', 'div'); renderMessageBody(jobBubble, 'İş sürüyor', jobMsg); };
+currentRender();
+await jobBubble.querySelectorAll('button').find(b => b.textContent === 'Durdur').onclick();
+const jobNoteAfter = jobBubble.querySelector('.security-note')?.textContent || '';
+
+// 2. Security card with resolved ipc_send timeout + real re-render (host not yet applied)
+let secBubble = makeEl('', 'div');
+const secMsg = { role: 'assistant', sender: 'antigravity', metadata: { security_alert: { id: 'al-t', severity: 'high', title: 'Test', actions: ['stop'], expires: 0 } } };
+currentRender = () => { secBubble = makeEl('', 'div'); renderMessageBody(secBubble, 'Uyarı', secMsg); };
+currentRender();
+await secBubble.querySelector('button').onclick();
+const secNoteAfter = secBubble.querySelector('.security-note')?.textContent || '';
+
+// 3. Skill override with resolved ipc_send timeout + real re-render
+let skillBubble = makeEl('', 'div');
+const skillMsg = { role: 'assistant', sender: 'claude', metadata: { skill_override: { id: 'ov-t' } } };
+currentRender = () => { skillBubble = makeEl('', 'div'); renderMessageBody(skillBubble, 'İtiraz', skillMsg); };
+currentRender();
+await skillBubble.querySelector('button').onclick();
+const skillNoteAfter = skillBubble.querySelector('.security-note')?.textContent || '';
+
+// 4. Host already applied action before re-render -> resolved card replaces buttons cleanly
+let secResolved = makeEl('', 'div');
+currentRender = () => {
+  secResolved = makeEl('', 'div');
+  renderMessageBody(secResolved, 'Süreç durduruldu.', { role: 'assistant', sender: 'antigravity', metadata: { security_result: { ok: true } } });
+};
+const secBubble2 = makeEl('', 'div');
+renderMessageBody(secBubble2, 'Uyarı 2', { role: 'assistant', sender: 'antigravity', metadata: { security_alert: { id: 'al-t2', severity: 'high', title: 'Test', actions: ['stop'], expires: 0 } } });
+await secBubble2.querySelector('button').onclick();
+const resolvedText = secResolved.children.map(c => c.textContent).join(' ');
+
+console.log(JSON.stringify({ calls, hostReloads, jobNoteAfter, secNoteAfter, skillNoteAfter, resolvedText }));
+""")
+        self.assertEqual(out["calls"], {"job": 1, "sec": 2, "skill": 1})  # zero auto-retries
+        self.assertEqual(out["hostReloads"], 4)
+        for note in (out["jobNoteAfter"], out["secNoteAfter"], out["skillNoteAfter"]):
+            self.assertNotIn("timed out", note)
+            self.assertIn("belirsiz", note.lower())
+        self.assertIn("Süreç durduruldu", out["resolvedText"])
+
 
 if __name__ == "__main__":
     unittest.main()
