@@ -473,19 +473,31 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
         const b = document.createElement('button'); b.type = 'button'; b.dataset.action = action; b.textContent = LABEL[action];
         b.onclick = async () => {
           row.querySelectorAll('button').forEach(x => { x.disabled = true; });
-          const result = await window.pywebview.api.security_act(String(alert.id), action);
-          const data = result && result.data ? result.data : {};
-          const said = String(data.message || result?.data || '');
-          if (data.ok) {
-            // The outcome on the card itself, not only in the status line.
-            row.querySelectorAll('button').forEach(x => x.remove());
-            note.textContent = action === 'ignore' ? 'Yoksayıldı.' : said;
-            row.append(note);
-          } else {
-            row.querySelectorAll('button').forEach(x => { x.disabled = false; });
-            note.textContent = said; row.append(note);
+          try {
+            const result = await window.pywebview.api.security_act(String(alert.id), action);
+            const data = result && result.data ? result.data : {};
+            const said = String(data.message || result?.data || 'İşlem tamamlanamadı.');
+            if (data.ok) {
+              // The outcome on the card itself, not only in the status line.
+              row.querySelectorAll('button').forEach(x => x.remove());
+              note.textContent = action === 'ignore' ? 'Yoksayıldı.' : said;
+              if (!note.parentNode) row.append(note);
+            } else {
+              row.querySelectorAll('button').forEach(x => { x.disabled = false; });
+              note.textContent = said;
+              if (!note.parentNode) row.append(note);
+            }
+            logLine('Eos: ' + said);
+          } catch (err) {
+            // Bridge error: never auto-retry a security action; re-read host state and unlock if still valid (C2).
+            const stillExpired = Number(alert.expires) > 0 && Number(alert.expires) * 1000 < Date.now();
+            row.querySelectorAll('button').forEach(x => { x.disabled = stillExpired; });
+            const errMsg = 'Bağlantı kesildi; işlem sonucu yeniden kontrol ediliyor (' + String((err && err.message) || 'köprü hatası') + ').';
+            note.textContent = errMsg;
+            if (!note.parentNode) row.append(note);
+            logLine('Eos: ' + errMsg);
+            if (typeof loadActiveConversation === 'function') { try { await loadActiveConversation(); } catch (_) {} }
           }
-          logLine('Eos: ' + said);
         };
         row.append(b);
       }
@@ -494,33 +506,70 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
     const override = msg?.metadata?.skill_override;
     if (override && override.id && !isUserMessage) {
       // The user's own decision to overrule the team's veto; the host checks the id once.
+      const row = document.createElement('div'); row.className = 'security-actions';
+      const note = document.createElement('span'); note.className = 'security-note';
       const b = document.createElement('button'); b.type = 'button'; b.className = 'control-btn skill-override-btn';
       b.textContent = 'Yine de kur (benim onayımla)';
       b.title = 'Ekibin itirazını okudun ve skill\'i yine de rafa eklemek istiyorsun. Betikler yine kendiliğinden çalıştırılmaz.';
       b.onclick = async () => {
         b.disabled = true;
-        const r = await window.pywebview.api.skill_override(currentConvId || '', String(override.id));
-        const data = r && r.data ? r.data : {};
-        if (!data.ok) { b.disabled = false; }
-        logLine('SpeS: ' + String(data.message || r?.data || ''));
+        try {
+          const r = await window.pywebview.api.skill_override(currentConvId || '', String(override.id));
+          const data = r && r.data ? r.data : {};
+          const said = String(data.message || r?.data || (data.ok ? 'Kurulum onaylandı.' : 'İşlem tamamlanamadı.'));
+          note.textContent = said;
+          if (!note.parentNode) row.append(note);
+          if (!data.ok) b.disabled = false;
+          logLine('SpeS: ' + said);
+        } catch (err) {
+          b.disabled = false;
+          const errMsg = 'Onay iletilemedi; kayıt yeniden okunuyor (' + String((err && err.message) || 'bağlantı hatası') + ').';
+          note.textContent = errMsg;
+          if (!note.parentNode) row.append(note);
+          logLine('SpeS: ' + errMsg);
+          if (typeof loadActiveConversation === 'function') { try { await loadActiveConversation(); } catch (_) {} }
+        }
       };
-      bubble.append(b);
+      row.append(b);
+      bubble.append(row);
     }
     const longJob = msg?.metadata?.long_job;
     if (longJob && !isUserMessage) {
       // Long job controls (15 Nov): Stop is final; Pause/Resume keep the job.
       const row = document.createElement('div'); row.className = 'long-job-actions';
-      [['pause', 'Duraklat'], ['resume', 'Devam'], ['stop', 'Durdur']].forEach(([action, label]) => {
+      const jobNote = document.createElement('span'); jobNote.className = 'security-note';
+      const showJobNote = (text) => {
+        jobNote.textContent = text;
+        if (!jobNote.parentNode) row.append(jobNote);
+      };
+      const runJobAction = async (button, action, failLabel, refreshOnError) => {
+        button.disabled = true;
+        try {
+          const r = await window.pywebview.api.job_control(String(longJob), action);
+          if (r && r.status === 'ok') {
+            const status = r.data && r.data.status ? r.data.status : (r.message || '');
+            if (status) { showJobNote(String(status)); logLine('Uzun iş: ' + String(status)); }
+          } else {
+            const msgText = String((r && (r.message || r.data)) || failLabel);
+            showJobNote(msgText);
+            logLine('Uzun iş: ' + msgText);
+          }
+        } catch (err) {
+          const errMsg = failLabel + ': ' + String((err && err.message) || 'bağlantı hatası');
+          showJobNote(errMsg);
+          logLine('Uzun iş: ' + errMsg);
+          if (refreshOnError && typeof loadActiveConversation === 'function') {
+            try { await loadActiveConversation(); } catch (_) {}
+          }
+        } finally {
+          button.disabled = false;
+        }
+      };
+      [['pause', 'Duraklat', 'Duraklatılamadı'], ['resume', 'Devam', 'Devam ettirilemedi'], ['stop', 'Durdur', 'Durdurulamadı']].forEach(([action, label, failLabel]) => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'control-btn long-job-btn';
         b.textContent = label;
         if (action === 'stop') b.title = 'Uzun işi kalıcı olarak durdurur; kendiliğinden devam etmez.';
-        b.onclick = async () => {
-          b.disabled = true;
-          const r = await window.pywebview.api.job_control(String(longJob), action);
-          b.disabled = false;
-          const status = r && r.data && r.data.status ? r.data.status : (r && r.message) || '';
-          logLine('Uzun iş: ' + String(status));
-        };
+        b.onclick = () => runJobAction(b, action, failLabel, true);
         row.append(b);
       });
       if (msg?.metadata?.report) {
@@ -528,24 +577,14 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
           const page = document.createElement('button'); page.type = 'button';
           page.className = 'control-btn long-job-btn'; page.textContent = 'Sayfayı aç';
           page.title = 'İşin yaptığı web sayfasını tarayıcıda açar.';
-          page.onclick = async () => {
-            page.disabled = true;
-            const r = await window.pywebview.api.job_control(String(longJob), 'open_page');
-            page.disabled = false;
-            if (!(r && r.status === 'ok')) logLine('Uzun iş: ' + String((r && r.message) || 'sayfa açılamadı'));
-          };
+          page.onclick = () => runJobAction(page, 'open_page', 'Sayfa açılamadı', false);
           row.append(page);
         }
         // 26 Nov: the finish report opens the job's own folder (path from SpeS's ledger only).
         const open = document.createElement('button'); open.type = 'button';
         open.className = 'control-btn long-job-btn'; open.textContent = 'Klasörü aç';
         open.title = 'İşin yaptığı dosyaların klasörünü Dosya Gezgini\'nde açar.';
-        open.onclick = async () => {
-          open.disabled = true;
-          const r = await window.pywebview.api.job_control(String(longJob), 'open_folder');
-          open.disabled = false;
-          if (!(r && r.status === 'ok')) logLine('Uzun iş: ' + String((r && r.message) || 'klasör açılamadı'));
-        };
+        open.onclick = () => runJobAction(open, 'open_folder', 'Klasör açılamadı', false);
         row.append(open);
       }
       bubble.append(row);
@@ -1068,10 +1107,15 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
     }
   }
 
+  const taskCancelErrors = new Map();
+
   function renderTasks(tasks=[]) {
-    if (!tasks.length) { taskList.textContent = 'Yerel asistan görevi yok'; return; }
+    if (!tasks.length) { taskCancelErrors.clear(); taskList.textContent = 'Yerel asistan görevi yok'; return; }
     taskList.innerHTML = '';
+    const activeIds = new Set(tasks.map(t => t.id));
+    for (const id of [...taskCancelErrors.keys()]) if (!activeIds.has(id)) taskCancelErrors.delete(id);
     for (const task of tasks.slice(0, 5)) {
+      if (['completed','failed','cancelled'].includes(task.status)) taskCancelErrors.delete(task.id);
       const row = document.createElement('div'); row.className = 'task-row';
       const done = task.steps.filter(s => s.status === 'completed').length;
       const title = document.createElement('div');
@@ -1085,7 +1129,35 @@ JAVASCRIPT = r"""  let ttsEnabled = true;
       if (!['completed','failed','cancelled'].includes(task.status)) {
         const stop = document.createElement('button'); stop.className = 'control-btn';
         stop.textContent = 'İptal';
-        stop.onclick = async () => { await window.pywebview.api.cancel_task(task.id); pollTasks(); };
+        const errNote = document.createElement('div'); errNote.className = 'task-error';
+        if (taskCancelErrors.has(task.id)) {
+          errNote.textContent = taskCancelErrors.get(task.id);
+          row.appendChild(errNote);
+        }
+        stop.onclick = async () => {
+          stop.disabled = true;
+          try {
+            const r = await window.pywebview.api.cancel_task(task.id);
+            if (!r || r.status !== 'ok') {
+              const reason = String((r && (r.data || r.message)) || 'Görev iptal edilemedi');
+              taskCancelErrors.set(task.id, reason);
+              errNote.textContent = reason;
+              if (!errNote.parentNode) row.appendChild(errNote);
+              logLine('Görev iptali başarısız: ' + reason);
+            } else {
+              taskCancelErrors.delete(task.id);
+            }
+          } catch (err) {
+            const reason = String((err && err.message) || 'Görev iptal edilemedi');
+            taskCancelErrors.set(task.id, reason);
+            errNote.textContent = reason;
+            if (!errNote.parentNode) row.appendChild(errNote);
+            logLine('Görev iptali başarısız: ' + reason);
+          } finally {
+            stop.disabled = false;
+            try { await pollTasks(); } catch (_) {}
+          }
+        };
         row.appendChild(stop);
       }
       taskList.appendChild(row);
