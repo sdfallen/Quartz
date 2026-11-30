@@ -47,15 +47,17 @@ JAVASCRIPT = r"""
   async function openPreview(raw) {
     showPreviewPane(true);
     const reqSeq = ++previewReqSeq;
+    const convId = currentConvId || '';
+    const isStale = () => reqSeq !== previewReqSeq || (currentConvId || '') !== convId;
     const requested = String(raw ?? '').trim();
     try {
       const url = await checkPreviewUrl(requested);
-      if (reqSeq !== previewReqSeq) return;
+      if (isStale()) return;
       previewUrl = url;
       previewAddress.value = url;
       setPreviewNote('Uygulama yoklanıyor…');
       const probe = await window.pywebview.api.preview_frame_policy(url);
-      if (reqSeq !== previewReqSeq) return;
+      if (isStale()) return;
       const policy = probe.status === 'ok' ? probe.data : 'allowed';
       if (policy === 'unreachable') {
         previewFrame.removeAttribute('src'); previewFrame.hidden = true;
@@ -72,7 +74,7 @@ JAVASCRIPT = r"""
       previewFrame.src = url;
       setPreviewNote(PREVIEW_HINT);
     } catch (err) {
-      if (reqSeq !== previewReqSeq) return;
+      if (isStale()) return;
       // Clear any previous working page so the failed target is never confused with an old iframe (B5).
       previewUrl = '';
       previewFrame.removeAttribute('src');
@@ -88,10 +90,18 @@ JAVASCRIPT = r"""
     if (result.status !== 'ok') setPreviewNote(String(result.data || 'Pencere açılamadı'), 'error');
   }
 
-  function closePreview() {
-    showPreviewPane(false);
+  function clearPreviewFrame() {
+    previewReqSeq++;
+    previewUrl = '';
+    if (previewAddress) previewAddress.value = '';
     previewFrame.removeAttribute('src');
     previewFrame.hidden = true;
+    setPreviewNote('');
+  }
+
+  function closePreview() {
+    showPreviewPane(false);
+    clearPreviewFrame();
   }
 
   btnPreview?.addEventListener('click', () => {
@@ -245,7 +255,7 @@ JAVASCRIPT = r"""
   }
   function showFileView(data, label, ctx) {
     const head = document.createElement('div'); head.className = 'viewer-head';
-    head.textContent = label + (data.truncated ? ' (ilk 400 KB)' : '');
+    head.textContent = label + (data.kind === 'text' && data.truncated ? ' (ilk 400 KB)' : '');
     if (data.kind === 'archive') {
       const entries = Array.isArray(data.entries) ? data.entries : [];
       if (!entries.length) { viewerMessage(`${label}: bu arşivde gösterilebilecek dosya yok.`); return; }
@@ -360,9 +370,10 @@ JAVASCRIPT = r"""
     const convId = currentConvId || '';
     const reqSeq = ++panelFilesReqSeq;
     if (panelConvId !== convId) {
-      // Another conversation: immediately clear stale file buttons and invalidate in-flight opens (B1/B2/B3).
+      // Another conversation: immediately clear stale file buttons, preview iframe, and in-flight opens (B1/B2/B3).
       panelConvId = convId;
       panelOpenSeq++;
+      clearPreviewFrame();
       panelFiles = {project: [], attachments: []};
       renderPanelFiles();
       viewerMessage('Ekibin yazdığı bir dosyayı ya da gönderdiğin bir eki seç.');

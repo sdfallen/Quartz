@@ -243,6 +243,73 @@ console.log(JSON.stringify({ calls, entryTexts, finalViewer }));
         self.assertEqual(out["entryTexts"], ["notlar.txt"])
         self.assertIn("ZIP_ICERIK", out["finalViewer"])
 
+    def test_b2_html_preview_invalidated_on_conv_switch_and_close_and_archive_header_has_no_400kb(self):
+        out = _run_preview_js(r"""
+const dPolicy = deferred();
+window.pywebview.api.preview_check_url = async (u) => ({ status: 'ok', data: u });
+window.pywebview.api.preview_frame_policy = () => dPolicy.promise;
+window.pywebview.api.panel_result = async () => ({ status: 'ok', data: { project: [], attachments: [] } });
+
+// 1. In-flight HTML preview in conv-a -> switch to conv-b before policy returns
+currentConvId = 'conv-a';
+const pHtml = openPreview('http://127.0.0.1:3456/a.html');
+await flush();
+currentConvId = 'conv-b';
+await refreshPanelFiles();
+dPolicy.resolve({ status: 'ok', data: 'allowed' });
+await pHtml;
+const afterSwitchInFlight = {
+  src: elements.get('previewFrame').src || null,
+  hidden: elements.get('previewFrame').hidden,
+  addr: elements.get('previewAddress').value,
+};
+
+// 2. Already loaded page in conv-b -> switch to conv-c clears iframe & address
+window.pywebview.api.preview_frame_policy = async () => ({ status: 'ok', data: 'allowed' });
+await openPreview('http://127.0.0.1:3456/b.html');
+const loadedSrc = elements.get('previewFrame').src || null;
+currentConvId = 'conv-c';
+await refreshPanelFiles();
+const afterSwitchLoaded = {
+  src: elements.get('previewFrame').src || null,
+  hidden: elements.get('previewFrame').hidden,
+  addr: elements.get('previewAddress').value,
+};
+
+// 3. In-flight HTML preview -> closePreview() prevents late reload
+const dClose = deferred();
+window.pywebview.api.preview_frame_policy = () => dClose.promise;
+const pClose = openPreview('http://127.0.0.1:3456/c.html');
+await flush();
+closePreview();
+dClose.resolve({ status: 'ok', data: 'allowed' });
+await pClose;
+const afterClose = {
+  src: elements.get('previewFrame').src || null,
+  hidden: elements.get('previewFrame').hidden,
+};
+
+// 4. Truncated archive header must NOT say "(ilk 400 KB)"
+window.pywebview.api.panel_read = async () => ({
+  status: 'ok',
+  data: { kind: 'archive', name: 'big.zip', prefix: 'big/', entries: [{ path: 'big/a.txt', size: 5 }], truncated: true },
+});
+await openPanelFile('attachment', 'big/', 'b1', 'big.zip');
+const archiveHead = elements.get('workViewer').children[0].textContent;
+
+console.log(JSON.stringify({ afterSwitchInFlight, loadedSrc, afterSwitchLoaded, afterClose, archiveHead }));
+""")
+        self.assertIsNone(out["afterSwitchInFlight"]["src"])
+        self.assertTrue(out["afterSwitchInFlight"]["hidden"])
+        self.assertEqual(out["afterSwitchInFlight"]["addr"], "")
+        self.assertEqual(out["loadedSrc"], "http://127.0.0.1:3456/b.html")
+        self.assertIsNone(out["afterSwitchLoaded"]["src"])
+        self.assertTrue(out["afterSwitchLoaded"]["hidden"])
+        self.assertEqual(out["afterSwitchLoaded"]["addr"], "")
+        self.assertIsNone(out["afterClose"]["src"])
+        self.assertTrue(out["afterClose"]["hidden"])
+        self.assertNotIn("400 KB", out["archiveHead"])
+
 
 class WorkPanelPreviewBackendTests(unittest.TestCase):
     def test_b4_preview_server_serves_hash_filename_from_panel_result(self):
