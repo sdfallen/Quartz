@@ -206,7 +206,7 @@ class SpeechEndpointTests(unittest.TestCase):
                                          headers={"Authorization": "Bearer " + self.gateway.token})
         with urllib.request.urlopen(request, timeout=3) as response:
             body = json.loads(response.read())
-        self.assertEqual((body["api"], body["speech"]), (6, True))
+        self.assertEqual((body["api"], body["speech"]), (7, True))
 
     def test_stopping_the_gateway_closes_piper(self):
         self.gateway.stop()

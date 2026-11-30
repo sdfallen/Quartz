@@ -125,8 +125,8 @@ class MobileGatewayTests(unittest.TestCase):
         self.patch.stop()
         self.directory.cleanup()
 
-    def request(self, path, *, token="", payload=None):
-        headers = {"Authorization": "Bearer " + token}
+    def request(self, path, *, token="", payload=None, headers=None):
+        headers = {"Authorization": "Bearer " + token, **(headers or {})}
         data = None
         if payload is not None:
             headers["Content-Type"] = "application/json"
@@ -175,6 +175,200 @@ class MobileGatewayTests(unittest.TestCase):
         self.assertEqual([m["failed"] for m in body["messages"]], [False, False, True])
         with self.request("/api/state?after=2", token=self.gateway.token) as response:
             self.assertEqual([m["id"] for m in json.loads(response.read())["messages"]], ["a2"])
+        with self.request("/api/ping", token=self.gateway.token) as response:
+            ping_body = json.loads(response.read())
+        self.assertEqual((ping_body["api"], ping_body["min_security_api"]), (7, 7))
+        with self.request("/api/state?after=0&wait=0&sec_after=0&sec_stream=old-stream", token=self.gateway.token) as response:
+            sec_body = json.loads(response.read())
+        self.assertIn("security_stream_id", sec_body)
+        self.assertIn("security_last_seq", sec_body)
+        self.assertEqual(sec_body["security_alerts"], [])
+
+    def test_independent_security_cursor_handles_empty_chat_switch_reconnect_and_dedup(self):
+        """Fides RED Tur 1 & Tur 2 (29 Nov): stream-id cursor, reset below/equal, reconnect batch, API 6 compat."""
+        from unittest.mock import MagicMock
+        from core.agent_chat import AgentChatService
+
+        chat = AgentChatService(MagicMock(), Path(self.directory.name) / "real_chats.json")
+        self.addCleanup(chat._diagnostics.close)
+        c_empty = chat.store.create("bos-sohbet", space="chat")
+        c_other = chat.store.create("baska-sohbet", space="chat")
+        chat.store.select(c_empty["id"])
+
+        gw = mobile_server.MobileGateway(FakeAssistant(), port=0, agent_chat=lambda: chat)
+
+        # Mirror Android WatchService's exact API 7 stream-id + seq + batch state machine:
+        state = {"conv": "", "after": 0, "sec_stream": "", "sec_after": -1, "alarms": []}
+
+        def watch_tick(gateway, wait=0.0):
+            if not state["conv"] or state["sec_after"] < 0:
+                now = gateway.snapshot(0)
+                state["conv"] = now["conversation"]["id"]
+                state["after"] = now["last_seq"]
+                if state["sec_after"] < 0:
+                    state["sec_stream"] = now["security_stream_id"]
+                    state["sec_after"] = now["security_last_seq"]
+                return now
+            s = gateway.wait_snapshot(state["after"], wait, sec_after=state["sec_after"], sec_stream=state["sec_stream"])
+            same_stream = bool(s["security_stream_id"]) and s["security_stream_id"] == state["sec_stream"]
+            fresh_sec = [a for a in s["security_alerts"] if a["severity"] == "high" and (not same_stream or a["seq"] > state["sec_after"])]
+            if fresh_sec:
+                latest = fresh_sec[-1]
+                title = "Güvenlik uyarısı" if len(fresh_sec) == 1 else f"{len(fresh_sec)} güvenlik uyarısı"
+                body = latest["title"] if len(fresh_sec) == 1 else " · ".join(a["title"] for a in fresh_sec) + " — Eos · Güvenlik kaydını açın"
+                state["alarms"].append({
+                    "ids": [a["id"] for a in fresh_sec],
+                    "seq": latest["seq"],
+                    "stream": s["security_stream_id"],
+                    "title": title,
+                    "body": body,
+                    "conv_id": latest["conversation_id"],
+                })
+                state["sec_stream"] = s["security_stream_id"]
+                state["sec_after"] = max(state["sec_after"], latest["seq"]) if same_stream else latest["seq"]
+            elif s["security_stream_id"] != state["sec_stream"] or s["security_last_seq"] < state["sec_after"]:
+                state["sec_stream"] = s["security_stream_id"]
+                state["sec_after"] = s["security_last_seq"]
+            if s["conversation"]["id"] != state["conv"] or s["last_seq"] < state["after"]:
+                state["conv"] = s["conversation"]["id"]
+                state["after"] = s["last_seq"]
+                return s
+            state["after"] = max(state["after"], s["last_seq"])
+            return s
+
+        # 0. Initial contact on an EMPTY active chat (after == 0, sec_after == 0).
+        watch_tick(gw)
+        self.assertEqual((state["conv"], state["after"], state["sec_after"]), (c_empty["id"], 0, 0))
+
+        # 1. Empty-chat high alert: wait_snapshot wakes immediately & rings once, never polluting c_empty.
+        def post_empty_alert():
+            time.sleep(0.15)
+            chat._post_security_alert({
+                "id": "empty-alert", "severity": "high",
+                "title": "Gizlenmiş PowerShell", "detail": "PID 2864", "actions": ["stop", "ignore"],
+            })
+
+        t = threading.Thread(target=post_empty_alert, daemon=True)
+        t.start()
+        watch_tick(gw, wait=3.0)
+        t.join(2)
+        self.assertEqual(state["alarms"][-1]["ids"], ["empty-alert"])
+        self.assertEqual(state["sec_after"], 1)
+        self.assertEqual(chat.store.get(c_empty["id"])["messages"], [])
+        watch_tick(gw, wait=0.0)
+        self.assertEqual(len(state["alarms"]), 1)
+
+        # 2. A -> B conversation switch simultaneous with a new high alert: alarm delivered BEFORE switch!
+        chat.store.append_message(c_empty["id"], "user", "merhaba", sender="user", metadata={"sequence": 1})
+        watch_tick(gw, wait=0.0)
+        chat.store.select(c_other["id"])
+        chat._post_security_alert({
+            "id": "switch-alert", "severity": "high",
+            "title": "Defender uyarısı", "detail": "Trojan", "actions": ["quarantine"],
+        })
+        watch_tick(gw, wait=0.0)
+        self.assertEqual(state["conv"], c_other["id"])
+        self.assertEqual(state["alarms"][-1]["ids"], ["switch-alert"])
+        self.assertEqual(state["sec_after"], 2)
+
+        # 3. Reconnect batch (P2): 3 queued alerts during disconnect -> single summary listing ALL 3 + link to Eos · Güvenlik.
+        gw2 = mobile_server.MobileGateway(FakeAssistant(), port=0, agent_chat=lambda: chat)
+        for aid, ttl in (("b1", "Tehdit 1"), ("b2", "Tehdit 2"), ("b3", "Tehdit 3")):
+            chat._post_security_alert({"id": aid, "severity": "high", "title": ttl, "detail": "d", "actions": ["stop"]})
+        watch_tick(gw2, wait=0.0)
+        batch = state["alarms"][-1]
+        self.assertEqual(batch["ids"], ["b1", "b2", "b3"])
+        self.assertEqual(batch["title"], "3 güvenlik uyarısı")
+        for ttl in ("Tehdit 1", "Tehdit 2", "Tehdit 3", "Eos · Güvenlik"):
+            self.assertIn(ttl, batch["body"])
+        self.assertEqual(state["sec_after"], 5)
+        stream1 = state["sec_stream"]
+        self.assertTrue(stream1)
+
+        # 4. Deleted & recreated security log — RESET_BELOW (old seq 5 -> new stream seq 1): MUST deliver alert #1!
+        chat.store.delete(stream1)
+        chat._post_security_alert({"id": "gen2-a1", "severity": "high", "title": "Yeni nesil 1", "detail": "d", "actions": ["stop"]})
+        watch_tick(gw2, wait=0.0)
+        self.assertEqual(state["alarms"][-1]["ids"], ["gen2-a1"])
+        self.assertNotEqual(state["sec_stream"], stream1)
+        self.assertEqual(state["sec_after"], 1)
+
+        # 5. Deleted & recreated security log — RESET_EQUAL (old seq 2 -> new stream seq 2): MUST deliver BOTH!
+        chat._post_security_alert({"id": "gen2-a2", "severity": "high", "title": "Yeni nesil 2", "detail": "d", "actions": ["stop"]})
+        watch_tick(gw2, wait=0.0)
+        self.assertEqual(state["sec_after"], 2)
+        stream2 = state["sec_stream"]
+        chat.store.delete(stream2)
+        chat._post_security_alert({"id": "gen3-a1", "severity": "high", "title": "Nesil 3-1", "detail": "d", "actions": ["stop"]})
+        chat._post_security_alert({"id": "gen3-a2", "severity": "high", "title": "Nesil 3-2", "detail": "d", "actions": ["stop"]})
+        watch_tick(gw2, wait=0.0)
+        self.assertEqual(state["alarms"][-1]["ids"], ["gen3-a1", "gen3-a2"])
+        self.assertNotEqual(state["sec_stream"], stream2)
+        self.assertEqual(state["sec_after"], 2)
+        self.assertEqual(chat.store.get(c_other["id"])["messages"], [])
+
+        # 6. No synthetic sequence collision (Fides P2): a high alert never shadows a normal chat message.
+        chat._post_security_alert({"id": "no-collision-alert", "severity": "high", "title": "Alarm", "detail": "d", "actions": ["stop"]})
+        chat.store.append_message(c_other["id"], "assistant", "Normal mesaj", sender="claude", metadata={"sequence": 1})
+        normal_snap = gw2.snapshot(0)
+        self.assertEqual([(m["seq"], m["text"]) for m in normal_snap["messages"]], [(1, "Normal mesaj")])
+        self.assertEqual(normal_snap["last_seq"], 1)
+
+    def test_api6_upgrade_warning_follows_each_old_phone_not_new_phone_queries(self):
+        """Fides Tur 4: new APK (voice/alarm) is never taken for API 6; a new phone never clears an old one."""
+        gw = self.gateway
+        tok = self.gateway.token
+        new_phone = {"X-Spes-Api": "7", "X-Spes-Client": "phone-b"}
+        self.assertIsNone(gw.legacy_client_warning())
+
+        def state(path="/api/state?after=0&wait=0", headers=None):
+            with self.request(path, token=tok, headers=headers) as response:
+                return json.loads(response.read())
+
+        # New APK: alarm watcher (with sec_after) AND voice polling (WITHOUT sec_after) both send X-Spes-Api.
+        self.assertFalse(state("/api/state?after=0&wait=0&sec_after=0&sec_stream=x", new_phone).get("security_upgrade_required"))
+        self.assertFalse(state("/api/state?after=3&wait=0", new_phone).get("security_upgrade_required"))
+        self.assertIsNone(gw.legacy_client_warning())  # voice polling raised NO false warning
+
+        # Old APK A (no X-Spes-Api header): flagged, warning active.
+        old_a = {"User-Agent": "Dalvik/old-a"}
+        self.assertTrue(state(headers=old_a)["security_upgrade_required"])
+        self.assertIsNotNone(gw.legacy_client_warning())
+
+        # New phone queries (one-shot and long) do NOT clear the warning while the old phone is still connected.
+        state("/api/state?after=0&wait=0&sec_after=0&sec_stream=x", new_phone)
+        state("/api/state?after=3&wait=0", new_phone)
+        self.assertIsNotNone(gw.legacy_client_warning())
+        with self.request("/api/overview", token=tok) as response:
+            overview = json.loads(response.read())
+        self.assertEqual(overview["health"]["status"], "warn")
+        self.assertEqual(overview["health"]["warnings"][0]["title"], gw.legacy_client_warning()["summary_tr"])
+
+        # Warning ends only when the OLD phone stops being seen (TTL), tracked per client.
+        with gw._legacy_client_lock:
+            for key in list(gw._legacy_clients):
+                gw._legacy_clients[key] -= gw.LEGACY_CLIENT_TTL + 1
+        self.assertIsNone(gw.legacy_client_warning())
+        # A second old phone with another identity is tracked separately.
+        state(headers={"User-Agent": "Dalvik/old-b"})
+        self.assertIsNotNone(gw.legacy_client_warning())
+        self.assertEqual(len(gw._legacy_clients), 1)
+
+    def test_desktop_health_paths_share_the_upgrade_warning(self):
+        """Fides Tur 4 P2: chat_status and 'Yeniden kontrol et' (environment_health) use one merge."""
+        gw = self.gateway
+        health = {"status": "ok", "checks": [{"id": "ok", "status": "ok"}]}
+        self.assertEqual(gw.with_upgrade_warning(health), health)  # no old phone: untouched
+        with gw._legacy_client_lock:
+            gw._legacy_clients["old|x"] = time.time()
+        merged = gw.with_upgrade_warning(health)
+        self.assertEqual(merged["status"], "warn")
+        self.assertEqual(merged["checks"][0]["id"], "mobile_apk_upgrade")
+        self.assertEqual(gw.with_upgrade_warning(merged)["checks"].count(merged["checks"][0]), 1)  # idempotent
+        main_source = (Path(mobile_server.__file__).parent / "main.py").read_text(encoding="utf-8")
+        for action in ('if action == "chat_status":', 'if action == "environment_health":'):
+            block = main_source[main_source.index(action):][:900]
+            self.assertIn("with_upgrade_warning", block, action)
 
     def test_long_poll_returns_when_a_new_message_arrives(self):
         def later():

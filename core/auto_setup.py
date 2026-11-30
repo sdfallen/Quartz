@@ -63,11 +63,8 @@ class AutoSetup:
         return state if isinstance(state, dict) else {}
 
     def _save(self, state):
-        try:
-            self.state_path.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write_json(self.state_path, state)
-        except OSError:
-            pass
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(self.state_path, state)
 
     def consented(self) -> bool:
         return bool(self._state().get("consent"))
@@ -150,7 +147,10 @@ class AutoSetup:
                 failed.pop(tool, None)
             else:
                 failed[tool] = {"at": self.clock(), "message": outcome}
-            self._save(state)
+            try:
+                self._save(state)
+            except OSError:
+                pass
             with self.lock:
                 if outcome is None:
                     self.live["done"].append(tool)

@@ -456,6 +456,140 @@ JAVASCRIPT = r"""  // ── Agent Chat & Model Selection Integration ───�
   // Environment health card. The host decides ok/warn/blocked (Gemini's environment_health,
   // wired by Codex); this only shows it. Live exam 9 Nov: a Store Python alias and an
   // unconnected Squad broke tasks without telling the user why.
+  const securityBanner = document.getElementById('securityBanner');
+  const securityBannerTitle = document.getElementById('securityBannerTitle');
+  const securityBannerOpen = document.getElementById('securityBannerOpen');
+  let securityBannerKey = '';
+  let securityBannerConvId = null;
+  function renderSecurityBanner(data) {
+    if (!securityBanner) return;
+    const visible = Boolean(data && data.visible && data.conversation_id && data.conversation_id !== currentConvId);
+    const title = String(data?.latest?.title || 'Yüksek güvenlik uyarısı');
+    const count = Number(data?.count || 0);
+    const key = JSON.stringify([visible, data?.conversation_id || '', count, title]);
+    if (key === securityBannerKey) return;
+    securityBannerKey = key;
+    securityBannerConvId = visible ? data.conversation_id : null;
+    securityBanner.hidden = !visible;
+    if (visible && securityBannerTitle) {
+      securityBannerTitle.textContent = `Güvenlik uyarısı (Yüksek): ${title}` + (count > 1 ? ` (+${count - 1})` : '');
+    }
+  }
+  securityBannerOpen?.addEventListener('click', async () => {
+    if (!securityBannerConvId || thinking || deletionPending) return;
+    const result = await window.pywebview.api.chat_select(securityBannerConvId);
+    if (result.status === 'ok') await loadActiveConversation();
+  });
+
+  // Faz 3: "Kaldığım yerden devam et" card — read-only summary until user clicks.
+  const resumeCard = document.getElementById('resumeCard');
+  const resumeCardScope = document.getElementById('resumeCardScope');
+  const resumeCardGoal = document.getElementById('resumeCardGoal');
+  const resumeCardMeta = document.getElementById('resumeCardMeta');
+  const resumeCardNote = document.getElementById('resumeCardNote');
+  const resumeCardPrimary = document.getElementById('resumeCardPrimary');
+  const resumeCardOpenChat = document.getElementById('resumeCardOpenChat');
+  const resumeCardOpenFolder = document.getElementById('resumeCardOpenFolder');
+  const resumeCardDismiss = document.getElementById('resumeCardDismiss');
+  let resumeCardState = null;
+  let resumeCardDismissedId = '';
+  let resumeCardActionSeq = 0;
+
+  function setResumeCardNote(text) {
+    if (!resumeCardNote) return;
+    resumeCardNote.textContent = text || '';
+    resumeCardNote.hidden = !text;
+  }
+
+  function renderResumeCard(card) {
+    if (!resumeCard) return;
+    const prevId = resumeCardState?.job_id || '';
+    const nextId = card && card.job_id ? String(card.job_id) : '';
+    if (!nextId || nextId === resumeCardDismissedId) {
+      resumeCardState = null;
+      resumeCard.hidden = true;
+      return;
+    }
+    if (prevId && prevId !== nextId) {
+      resumeCardActionSeq++;
+      setResumeCardNote('');
+    }
+    resumeCardState = card;
+    resumeCard.hidden = false;
+    if (resumeCardScope) {
+      const parts = [card.project_name, card.conversation_title].filter(Boolean);
+      resumeCardScope.textContent = parts.join(' · ');
+    }
+    if (resumeCardGoal) resumeCardGoal.textContent = String(card.goal || '');
+    if (resumeCardMeta) {
+      const bits = [];
+      if (card.last_verified_step?.title) {
+        bits.push(`Son doğrulanan: ${card.last_verified_step.title} (${card.done_count || 0}/${card.total_count || 0})`);
+      } else {
+        bits.push(`İlerleme: ${card.done_count || 0}/${card.total_count || 0}`);
+      }
+      if (card.next_step?.title) bits.push(`Sıradaki: ${card.next_step.title}`);
+      if (card.artifact) bits.push(`Ürün: ${card.artifact}`);
+      resumeCardMeta.textContent = bits.join(' · ');
+    }
+    if (resumeCardPrimary) {
+      resumeCardPrimary.hidden = !card.can_resume;
+      resumeCardPrimary.textContent = card.next_safe_label || 'Kaldığı yerden devam et';
+    }
+    if (resumeCardOpenChat) resumeCardOpenChat.hidden = !card.conversation_id;
+  }
+
+  async function runResumeCardAction(button, fn, { refreshAfter = true } = {}) {
+    if (!resumeCardState || !resumeCardState.job_id) return;
+    const jobId = resumeCardState.job_id;
+    const seq = ++resumeCardActionSeq;
+    const isStale = () => seq !== resumeCardActionSeq || !resumeCardState || resumeCardState.job_id !== jobId;
+    if (button) button.disabled = true;
+    setResumeCardNote('');
+    try {
+      const res = await fn(resumeCardState);
+      if (isStale()) return;
+      if (!res || res.status !== 'ok') {
+        const raw = res && (res.data || res.message);
+        const isTransport = typeof isTransportError === 'function' && isTransportError(raw);
+        if (isTransport && !refreshAfter) {
+          setResumeCardNote('Yanıt alınamadı. İşlem sonucu doğrulanamadı.');
+        } else {
+          setResumeCardNote(isTransport ? 'Bağlantı kesildi; durum yeniden okunuyor…' : String(raw || 'İşlem tamamlanamadı.'));
+        }
+      }
+    } catch (err) {
+      if (isStale()) return;
+      setResumeCardNote(refreshAfter ? 'Bağlantı kesildi; durum yeniden okunuyor…' : 'Yanıt alınamadı. İşlem sonucu doğrulanamadı.');
+    } finally {
+      if (button) button.disabled = false;
+    }
+    if (refreshAfter && !isStale() && typeof loadActiveConversation === 'function') {
+      try { await loadActiveConversation(); } catch (_) {}
+    }
+  }
+
+  resumeCardPrimary?.addEventListener('click', () => runResumeCardAction(
+    resumeCardPrimary,
+    (card) => window.pywebview.api.job_control(String(card.job_id), 'resume'),
+    { refreshAfter: true },
+  ));
+  resumeCardOpenChat?.addEventListener('click', () => runResumeCardAction(
+    resumeCardOpenChat,
+    (card) => window.pywebview.api.chat_select(String(card.conversation_id)),
+    { refreshAfter: true },
+  ));
+  resumeCardOpenFolder?.addEventListener('click', () => runResumeCardAction(
+    resumeCardOpenFolder,
+    (card) => window.pywebview.api.job_control(String(card.job_id), 'open_folder'),
+    { refreshAfter: false },
+  ));
+  resumeCardDismiss?.addEventListener('click', () => {
+    if (resumeCardState?.job_id) resumeCardDismissedId = resumeCardState.job_id;
+    resumeCardActionSeq++;
+    if (resumeCard) resumeCard.hidden = true;
+  });
+
   const envHealth = document.getElementById('envHealth');
   const envHealthList = document.getElementById('envHealthList');
   const envHealthToggle = document.getElementById('envHealthToggle');
@@ -604,6 +738,8 @@ JAVASCRIPT = r"""  // ── Agent Chat & Model Selection Integration ───�
       if (!conv) return false;
       conversationLoaded = true;
       currentConvId = conv.id;
+      if ('security_banner' in data) renderSecurityBanner(data.security_banner);
+      if ('resume_card' in data) renderResumeCard(data.resume_card);
       applySpace(conv.space);
       if (typeof refreshAttachChips === 'function') refreshAttachChips();
       chatConvTitle.textContent = conv.title || 'Yeni Sohbet';

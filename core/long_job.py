@@ -543,11 +543,13 @@ def _build_junk(relative: str) -> bool:
     return "__pycache__/" in relative or relative.lower().endswith(JUNK_SUFFIXES)
 
 
-def dirty_paths(ledger: JobLedger) -> dict:
+def dirty_paths(ledger: JobLedger, *, strict: bool = False) -> dict:
     """{posix path: [size, mtime_ns] or None if deleted} for every non-ignored uncommitted path."""
     root = Path(ledger.data["project_path"])
     status = _git(root, "status", "--porcelain", "-z", "--untracked-files=all")
     if status.returncode != 0:
+        if strict:
+            raise JobError("Projenin çalışma ağacı durumu okunamadı; güvenlik için işlem durduruldu.")
         return {}
     found, entries, index = {}, status.stdout.split("\0"), 0
     while index < len(entries):
@@ -703,6 +705,132 @@ class LongJob:
         self.wake.set()
         return milestone
 
+    def rewind_milestone(self, target, note: str = "") -> dict:
+        """Time Capsule (28 Nov): rewind the job's Git branch to a completed milestone's commit,
+        preserving a backup ref (refs/spes-rewind/...) and leaving the user's own uncommitted files
+        untouched."""
+        clean_note = " ".join(str(note or "").split())[:1500]
+        with self.ledger._lock:
+            d = self.ledger.data
+            branch = d.get("git_branch")
+            if not isinstance(branch, str) or not branch.startswith("spes/"):
+                raise JobError("Geri sarma yalnız işin kendi SpeS dalında çalışır.")
+            milestones = d["milestones"]
+            loop_active = (d.get("status") in {"running", "waiting_limit"} and not self.pause_event.is_set()
+                           and self.thread is not None and self.thread.is_alive())
+            if loop_active or any(m["status"] == "running" for m in milestones):
+                raise JobError("Şu an çalışan bir adım var; önce 'bekle' yazıp işi duraklat, sonra geri sar.")
+            root = Path(d["project_path"])
+            current_branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
+            if current_branch.returncode != 0 or current_branch.stdout.strip() != branch:
+                raise JobError(f"Proje işin kendi dalında ('{branch}') değil; güvenlik için geri sarılmadı.")
+            head_res = _git(root, "rev-parse", "HEAD")
+            if head_res.returncode != 0 or not head_res.stdout.strip():
+                raise JobError("Projenin mevcut Git kaydı okunamadı.")
+            head_sha = head_res.stdout.strip()
+
+            done_steps = [idx for idx, m in enumerate(milestones, 1) if m["status"] == "done" and m.get("commit")]
+            if target == "previous":
+                if not done_steps:
+                    raise JobError("Henüz geri alınabilecek tamamlanmış bir adım yok.")
+                if len(done_steps) >= 2:
+                    step_num = done_steps[-2]
+                    target_sha = str(milestones[step_num - 1]["commit"]).strip()
+                    step_title = milestones[step_num - 1]["title"]
+                elif d.get("base_git_head"):
+                    step_num = 0
+                    target_sha = str(d["base_git_head"]).strip()
+                    step_title = "başlangıç durumu"
+                else:
+                    raise JobError("İlk adımın öncesine ait Git başlangıç kaydı bulunamadı.")
+            else:
+                step_num = int(target)
+                if not 1 <= step_num <= len(milestones):
+                    raise JobError(f"Planda {step_num}. adım yok; plan {len(milestones)} adım.")
+                chosen = milestones[step_num - 1]
+                if chosen["status"] != "done":
+                    raise JobError(f"{step_num}. adım henüz tamamlanmamış; yalnız bitmiş bir adıma dönebilirsin.")
+                if not chosen.get("commit"):
+                    raise JobError(f"{step_num}. adımın Git kaydı yok; geri sarılamaz.")
+                target_sha = str(chosen["commit"]).strip()
+                step_title = chosen["title"]
+
+            if not re.fullmatch(r"[0-9a-fA-F]{7,64}", target_sha):
+                raise JobError("Hedef adımın Git kaydı geçersiz.")
+            known_commits = {str(m["commit"]).strip() for m in milestones if m.get("commit")}
+            if d.get("base_git_head"):
+                known_commits.add(str(d["base_git_head"]).strip())
+            if known_commits and head_sha not in known_commits:
+                raise JobError("İş bittikten sonra bu dalda yeni Git kayıtları oluşturulmuş; "
+                               "senin değişikliklerini korumak için otomatik geri sarılmadı.")
+
+            after_progressed = any(m["status"] != "pending" or m.get("attempts") for m in milestones[step_num:])
+            if target_sha == head_sha and not after_progressed:
+                raise JobError(f"Proje zaten {step_num}. adımda; geri alınacak sonraki bir adım yok.")
+            if _git(root, "cat-file", "-e", f"{target_sha}^{{commit}}").returncode != 0:
+                raise JobError("Hedef adımın Git kaydı depoda bulunamadı.")
+            if _git(root, "merge-base", "--is-ancestor", target_sha, head_sha).returncode != 0:
+                raise JobError("Hedef kayıt mevcut dal geçmişinde değil; güvenlik için geri sarılmadı.")
+
+            diff_res = _git(root, "diff", "--name-only", "-z", target_sha, head_sha)
+            if diff_res.returncode != 0:
+                raise JobError("Adımlar arasındaki dosya farkı okunamadı.")
+            changed_rels = sorted({p for p in diff_res.stdout.split("\0") if p})
+            dirty_now = dirty_paths(self.ledger, strict=True)
+            conflicts = [
+                rel for rel in changed_rels
+                if any(rel == dp or rel.startswith(dp + "/") or dp.startswith(rel + "/") for dp in dirty_now)
+            ]
+            if conflicts:
+                raise JobError(f"'{conflicts[0]}' dosyasında kaydedilmemiş değişiklik var; verini korumak için geri sarılmadı.")
+
+            now = self.clock()
+            seq = len(d.get("rewinds") or []) + 1
+            safe_job_id = re.sub(r"[^A-Za-z0-9_.-]+", "-", str(d["id"])).strip(".-") or "job"
+            backup_ref = f"refs/spes-rewind/{safe_job_id}/{int(now)}-{seq}"
+            if _git(root, "update-ref", backup_ref, head_sha).returncode != 0:
+                raise JobError("Geri sarmadan önce güvenlik yedeği oluşturulamadı.")
+
+            # Git's two-tree update preserves unrelated index/worktree entries and
+            # rejects an obstruction before applying the checkout.
+            if _git(root, "read-tree", "-m", "-u", head_sha, target_sha).returncode != 0:
+                raise JobError("Git dosyaları güvenle geri yükleyemedi; dal ilerletilmedi.")
+            moved = _git(root, "update-ref", f"refs/heads/{branch}", target_sha, head_sha)
+            if moved.returncode != 0:
+                reverted = _git(root, "read-tree", "-m", "-u", target_sha, head_sha).returncode == 0
+                if not reverted:
+                    raise JobError(f"Dal değişti ve dosyalar otomatik toparlanamadı. Güvenlik yedeği: {backup_ref}.")
+                raise JobError("Dal eşzamanlı değişti; geri sarma iptal edildi.")
+
+            d["initial_dirty"] = dirty_paths(self.ledger, strict=True)
+            for m in milestones[step_num:]:
+                m.update(status="pending", attempts=0, crashes=0, writer=None, commit=None, checkpoint=None,
+                         last_failure="", files=[], verified=False, reviewer=None, evidence="yok")
+                m.pop("launch", None)
+            d.setdefault("rewinds", []).append({
+                "at": now, "to_step": step_num, "to_commit": target_sha, "from_commit": head_sha,
+                "backup_ref": backup_ref, "note": clean_note,
+            })
+            if clean_note:
+                label = f"{step_num}. adım" if step_num else "başlangıç"
+                d["decisions"].append({"at": now, "text": f"Zaman kapsülü notu ({label} sonrası): {clean_note}"})
+            d["stopped"] = False
+            if d["deadline"] <= now:
+                room = max(0.0, 12.0 - float(d.get("hours") or 0))
+                extra = min(0.5, room)
+                if extra >= 0.05:
+                    d["deadline"] = now + extra * 3600
+                    d["hours"] = round(float(d.get("hours") or 0) + extra, 3)
+            if d["status"] in {"done", "needs_user", "stopped", "expired"} and d["deadline"] > now:
+                d["status"] = "paused" if self.pause_event.is_set() else "running"
+            self.ledger.save()
+        next_num = step_num + 1
+        self.ledger.event(f"Zaman kapsülü: proje {step_num}. adıma ({step_title}) geri sarıldı; yedek: {backup_ref}.")
+        self.wake.set()
+        return {"to_step": step_num, "title": step_title, "next_step": next_num,
+                "next_title": milestones[step_num]["title"] if step_num < len(milestones) else "",
+                "backup_ref": backup_ref, "note": clean_note, "expired": d["deadline"] <= self.clock()}
+
     def halt(self):
         """SpeS is closing: leave the job resumable (not Stop). Its turn is cancelled by close()."""
         self._halt = True
@@ -803,6 +931,12 @@ class LongJob:
                 ledger.save()
             ledger.event("Başlangıç yedeği alındı" + (f" ({saved.get('bytes', 0) // 1_000_000} MB)." if saved.get("bytes") else "."))
         prepare_branch(ledger)
+        if "base_git_head" not in ledger.data and ledger.data.get("git_branch"):
+            base_head = _git(ledger.data["project_path"], "rev-parse", "HEAD")
+            if base_head.returncode == 0 and base_head.stdout.strip():
+                with ledger._lock:
+                    ledger.data["base_git_head"] = base_head.stdout.strip()
+                    ledger.save()
         if "initial_dirty" not in ledger.data:
             # The user's own uncommitted files as they were before the first writer: never
             # committed by the job unless an agent changes them.
@@ -829,10 +963,15 @@ class LongJob:
                 return
             milestone = ledger.current()
             if milestone is None:
-                waiting = [m for m in ledger.data["milestones"] if m["status"] == "needs_user"]
-                self._set(status="needs_user" if waiting else "done")
-                text = finish_report(ledger)
-                ledger.event(text.splitlines()[0])
+                with ledger._lock:
+                    if ledger.current() is not None:
+                        continue
+                    waiting = [m for m in ledger.data["milestones"] if m["status"] == "needs_user"]
+                    if not ledger.data.get("stopped"):
+                        ledger.data["status"] = "needs_user" if waiting else "done"
+                    text = finish_report(ledger)
+                    ledger.data["events"] = (ledger.data["events"] + [{"at": self.clock(), "text": text.splitlines()[0][:500]}])[-200:]
+                    ledger.save()
                 # User request 15 Nov: "bitince arasınlar" — the phone rings for a report.
                 self.notify(text, urgent=True, report=True)
                 return
@@ -848,6 +987,8 @@ class LongJob:
 
     def _run_one(self, milestone, writer):
         ledger = self.ledger
+        if self.pause_event.is_set() or self.stop_event.is_set() or self._halt:
+            return
         previous = ledger.data.get("writer")
         if previous and previous != writer:
             text = f"Yazıcı {PERSONA.get(previous, previous)} → {PERSONA.get(writer, writer)}"
@@ -858,6 +999,9 @@ class LongJob:
         if checkpoint.get("status") == "error":
             raise JobError("Yedek alınamadı: " + str(checkpoint.get("warning") or ""))
         with ledger._lock:
+            if (self.pause_event.is_set() or self.stop_event.is_set() or self._halt
+                    or milestone.get("status") != "pending" or ledger.current() is not milestone):
+                return
             milestone.update(status="running", writer=writer, attempts=milestone["attempts"] + 1,
                              checkpoint=checkpoint.get("ref"))
             ledger.data.update(status="running", writer=writer)
@@ -909,9 +1053,9 @@ class LongJob:
                 return
             if look:
                 with ledger._lock:
-                    milestone["launch"] = {k: look.get(k) for k in ("verdict", "entry", "window_title",
+                    milestone["launch"] = {k: look.get(k) for k in ("kind", "verdict", "entry", "window_title",
                                                                     "capture_state", "reason", "evidence_dir",
-                                                                    "scenario", "scenario_sha256")}
+                                                                    "scenario", "scenario_sha256", "checked_assets")}
                     if look.get("interaction"):
                         from core.launch_interact import summary
                         milestone["launch"]["interaction"] = {
@@ -923,6 +1067,10 @@ class LongJob:
                     check = {"ok": False, "summary": "SpeS açtığı programın kapandığını doğrulayamadı; "
                                                      "taş senin kararını bekliyor."}
                     hold = True
+                elif look.get("verdict") == "broken_page":
+                    # 28 Nov: broken local CSS/JS/image asset or JavaScript SyntaxError in a web page.
+                    check = {"ok": False, "summary": "SpeS web sayfasını denetledi; sayfada hata var:\n"
+                             + str(look.get("output_tail") or look.get("reason") or "")[-1200:]}
                 elif look.get("verdict") == "window_seen" and str(look.get("scenario") or "").startswith(
                         "senaryo geçersiz"):
                     # The writer was asked for a valid scenario; SpeS ran no step of an invalid one.
@@ -1091,7 +1239,15 @@ def finish_report(ledger: JobLedger) -> str:
             lines.append(f"Program açıldı: SpeS {last.get('entry')} dosyasını çalıştırdı, pencereyi gördü "
                          f"(\"{last.get('window_title') or 'başlıksız'}\") ve kapattı. "
                          + (played or "Etkileşim denenmedi (senaryo yoktu)."))
-        elif last.get("reason") == "pencere açan bir Python programı bulunamadı":
+        elif last.get("verdict") == "page_seen":
+            lines.append(f"Web sayfası açıldı: SpeS {last.get('entry')} sayfasını tarayıcı motorunda çalıştırdı, "
+                         f"görüntüsünü aldı (\"{last.get('window_title') or 'başlıksız'}\") ve "
+                         f"{last.get('checked_assets') or 0} yerel kaynağı doğruladı.")
+        elif last.get("verdict") == "static_ok":
+            lines.append(f"Web sayfası denetlendi: SpeS {last.get('entry')} sayfasının yerel kaynaklarını ve "
+                         "JavaScript sözdizimini doğruladı.")
+        elif last.get("reason") in {"pencere açan bir Python programı bulunamadı",
+                                    "pencere açan bir Python programı ya da web sayfası bulunamadı"}:
             # Live 26 Nov 17:30: a command-line program read as a problem; it is not one.
             lines.append("Pencereli bir program yok; SpeS açıp bakma adımını uygulamadı.")
         else:

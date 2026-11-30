@@ -211,20 +211,94 @@ class RepeatQuietTests(WatchTests):
 
 
 class ChatTests(unittest.TestCase):
-    def test_alerts_reach_the_chat_and_high_ones_ring(self):
+    def test_alerts_go_to_security_log_high_ones_ring_and_actions_work_there(self):
         with tempfile.TemporaryDirectory() as directory:
             chat = make_chat(directory)
-            cid = chat.store.get_active()["id"]
+            active_cid = chat.store.get_active()["id"]
             chat._post_security_alert({"id": "a1", "severity": "low", "title": "İndirme", "detail": "x", "actions": []})
             chat._post_security_alert({"id": "a2", "severity": "high", "title": "Defender tehdit buldu", "detail": "Trojan",
-                                       "actions": ["ignore"]})
-            messages = chat.store.get(cid)["messages"]
+                                       "actions": ["stop", "ignore"]})
+            # Active conversation stays completely clean; high alert lands only in Eos · Güvenlik.
+            self.assertEqual([m for m in chat.store.get(active_cid)["messages"]
+                              if (m.get("metadata") or {}).get("security_alert")], [])
+            sec_id = chat.store.special_conversation("security", "Eos · Güvenlik", "work")
+            messages = chat.store.get(sec_id)["messages"]
+            banner = chat._security_banner(active_cid)
+            self.assertTrue(banner["visible"])
+            self.assertEqual(banner["conversation_id"], sec_id)
+            self.assertEqual(banner["latest"]["notify"], "call")
             self.assertEqual(chat.security_act("a2", "ignore"), {"ok": False, "message": "Güvenlik izleyicisi çalışmıyor."})
+
+            # Action buttons (stop/quarantine/etc.) work on the alert in Eos · Güvenlik and post result there.
+            class FakeWatch:
+                def alerts(self):
+                    return [{"id": "a2", "severity": "high", "title": "Defender tehdit buldu"}]
+                def act(self, aid, action):
+                    return {"ok": True, "message": f"{aid}:{action} tamamlandı", "undo": False}
+
+            chat.security = FakeWatch()
+            act_res = chat.security_act("a2", "stop")
+            self.assertTrue(act_res["ok"])
+            self.assertEqual(chat.store.get(active_cid)["messages"], [])
+            sec_after = chat.store.get(sec_id)["messages"]
+            self.assertTrue(any((m.get("metadata") or {}).get("security_result", {}).get("action") == "stop"
+                                for m in sec_after))
+            # Once acted on, banner clears automatically.
+            self.assertFalse(chat._security_banner(active_cid)["visible"])
             chat._diagnostics.close()
         posted = [m for m in messages if (m.get("metadata") or {}).get("security_alert")]
         self.assertEqual(len(posted), 1)  # the low one stays in the watcher's list
         self.assertEqual(posted[0]["metadata"]["notify"], "call")
         self.assertEqual(posted[0]["metadata"]["persona"], "Eos")
+
+    def test_e1_failed_defender_emit_retries_without_advancing_cursor_or_duplicating(self):
+        """Fides Dilim E (30 Nov): failed emit on Defender record 10 retries on next scan and never duplicates."""
+        with tempfile.TemporaryDirectory() as tmp:
+            delivered = []
+            fail_once = {"10": True}
+
+            def flaky_emit(alert):
+                if "Trojan10" in alert["detail"] and fail_once["10"]:
+                    fail_once["10"] = False
+                    raise OSError("temporary store error")
+                delivered.append(alert["detail"])
+
+            records = [
+                {"record": 10, "event": 1116, "threat": "Trojan10", "path": "C:/bad10.exe", "action": ""},
+                {"record": 11, "event": 1116, "threat": "Trojan11", "path": "C:/bad11.exe", "action": ""},
+            ]
+            watch = SecurityWatch(
+                flaky_emit,
+                state_path=Path(tmp) / "state.json",
+                collectors={
+                    "processes": lambda: [],
+                    "autoruns": lambda: [],
+                    "downloads": lambda: [],
+                    "defender": lambda since: [r for r in records if r["record"] > since],
+                },
+            )
+            # First baseline scan with empty records
+            records_backup = list(records)
+            records.clear()
+            watch._scan_defender()
+            self.assertEqual(watch._defender_record, 0)
+
+            # Scan 2: records 10 and 11 arrive; 10 fails emit, 11 succeeds -> cursor must NOT advance past 10!
+            records.extend(records_backup)
+            watch._scan_defender()
+            self.assertEqual(watch._defender_record, 0)
+            self.assertEqual(len(delivered), 1)
+            self.assertIn("Trojan11", delivered[0])
+
+            # Scan 3: emit works -> record 10 retried and delivered once; record 11 NOT duplicated; cursor -> 11!
+            watch._scan_defender()
+            self.assertEqual(watch._defender_record, 11)
+            self.assertEqual(len(delivered), 2)
+            self.assertTrue(any("Trojan10" in d for d in delivered))
+
+            # Scan 4: zero duplicates
+            watch._scan_defender()
+            self.assertEqual(len(delivered), 2)
 
 
 if __name__ == "__main__":

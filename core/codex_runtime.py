@@ -19,6 +19,74 @@ from core.process_tree import (CREATE_SUSPENDED, OwnedCleanupUnconfirmed,
                                wait_process_with_job_sync)
 
 
+ACCOUNT_ONLY_DROP = ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_API_BASE",
+                     "OPENAI_ORG_ID", "OPENAI_ORGANIZATION", "OPENAI_PROJECT_ID", "AZURE_OPENAI_API_KEY")
+
+
+def account_only_environment(env, codex_home=None) -> dict:
+    """27 Nov (Fides): the ChatGPT-account chat never carries an API key or another endpoint, so
+    Codex can only use the account's own sign-in; with ``codex_home`` every call uses the channel's
+    OWN Codex home (design 2, D2-2), never the shared one. Nothing on disk changes."""
+    clean = dict(env)
+    for name in list(clean):
+        if name.upper() in ACCOUNT_ONLY_DROP or name.upper() == "CODEX_HOME":
+            clean.pop(name)
+    if codex_home is not None:
+        clean["CODEX_HOME"] = str(codex_home)
+    elif "CODEX_HOME" in env:
+        clean["CODEX_HOME"] = env["CODEX_HOME"]
+    return clean
+
+
+# Fides design 2 (D2-1/D2-3): the account chat's capability matrix for codex-cli 0.163.0.
+# Every feature below is turned off on every call (listing, status, login and exec); the opening
+# gate then reads `codex features list` back and stays closed unless each of them reads false AND
+# nothing outside ACCOUNT_FEATURES_ALLOWED_ON reads true (an unknown or new feature closes it).
+ACCOUNT_FEATURES_OFF = (
+    # run code / commands / files
+    "shell_tool", "unified_exec", "unified_exec_tty", "shell_snapshot", "code_mode_host", "write_stdin_approval",
+    "worktrees", "workspace_dependencies", "in_app_local_automation", "sleep_tool", "goals",
+    # tools from outside: apps, plugins, skills, hooks, MCP prompts
+    "apps", "plugins", "remote_plugin", "plugin_sharing", "skill_mcp_dependency_install", "skill_search",
+    "tool_suggest", "tool_call_mcp_elicitation", "hooks",
+    # other agents, browser, computer, images, voice, memory
+    "multi_agent", "multi_agent_v2", "computer_use", "browser_use", "browser_use_external",
+    "browser_use_full_cdp_access", "browser_annotation_api", "in_app_browser", "image_generation", "view_image",
+    "realtime_conversation", "in_app_voice", "in_app_dictation", "in_app_chat", "in_app_updates", "memories",
+    "mentions_v2", "daemon_auto_start", "guardian_approval",
+    # API-key paths and the OS key store (this channel keeps its sign-in in its own home's file)
+    "api_key_model_discovery", "api_key_cyber_access_programs", "secret_auth_storage",
+)
+ACCOUNT_FEATURES_ALLOWED_ON = frozenset({
+    "auth_elicitation", "cli_daybreak", "code_mode_interrupt", "compaction_image_budget", "content_item_kinds",
+    "enable_request_compression", "fast_mode", "guardian_reuse_parent_compaction", "instant_interrupt",
+    "system_proxy_fallback", "ultrafast_mode", "unbounded_connection_retries",
+})
+# Graduated non-tool internals that codex-cli 0.163.0 reports with stage "removed" and value "true".
+# Accepted only when their reported stage is "removed", never as an active/stable capability.
+ACCOUNT_REMOVED_BUILTIN_ON = frozenset({
+    "collaboration_modes", "item_ids", "resize_all_images", "sqlite", "steer",
+    "terminal_resize_reflow", "tool_search_always_defer_mcp_tools", "tui_app_server",
+})
+ACCOUNT_POLICY = (
+    'forced_login_method="chatgpt"',  # Codex's own policy, on the command line (config.toml is ignored)
+    'cli_auth_credentials_store="file"',  # the sign-in lives in the channel's home, not the OS key store
+    'web_search="disabled"',
+    "project_doc_max_bytes=0",  # no AGENTS.md from the room's ancestors
+    'history.persistence="none"',
+)
+
+
+def account_profile_flags() -> list:
+    """The same flags for every account-chat call (D2-1): policy and the feature cut."""
+    flags = []
+    for value in ACCOUNT_POLICY:
+        flags += ["-c", value]
+    for feature in ACCOUNT_FEATURES_OFF:
+        flags += ["-c", f"features.{feature}=false"]
+    return flags
+
+
 class CodexRuntime:
     TERMINAL = {"completed", "failed", "cancelled"}
     SUPPORTED_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"]
@@ -282,7 +350,7 @@ class CodexRuntime:
             allowed = {"quartz_desktop"}
         return self._verified_mcp_flags(flags, cwd, allowed, should_abort, env)
 
-    def _verified_mcp_flags(self, flags, cwd, allowed, should_abort=None, env=None):
+    def _verified_mcp_flags(self, flags, cwd, allowed, should_abort=None, env=None, executable=None):
         """Read the effective MCP set back with `flags`; disable extras by name and re-check.
 
         Every name in `allowed` must be enabled; anything else enabled is
@@ -300,7 +368,9 @@ class CodexRuntime:
         def enabled_extra(current):
             if should_abort and should_abort():
                 raise RuntimeError("Codex run cancelled before start")
-            probe = subprocess.run(self._command(current + ["mcp", "list", "--json"]), cwd=str(cwd),
+            cmd_args = current + ["mcp", "list", "--json"]
+            command = [str(executable), *cmd_args] if executable else self._command(cmd_args)
+            probe = subprocess.run(command, cwd=str(cwd),
                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
                                    timeout=30, env=env,
                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -327,13 +397,53 @@ class CodexRuntime:
             raise RuntimeError("Codex keeps other MCP servers enabled; start refused")
         return flags
 
+    @staticmethod
+    def _verify_pinned_executable(executable, expected_sha256: str) -> str:
+        """Fides P1-3: verify the exact resolved native binary and all its ancestors right before running it."""
+        import hashlib
+        from core.free_chat_codex import _ancestors_problem
+        if not (isinstance(executable, (str, Path)) and str(executable).strip()):
+            raise ValueError("ChatGPT hesabı yürütücüsü belirtilmedi")
+        if not (isinstance(expected_sha256, str) and len(expected_sha256) == 64
+                and all(c in "0123456789abcdef" for c in expected_sha256.lower())):
+            raise ValueError("ChatGPT hesabı yürütücü özeti geçersiz")
+        path = Path(str(executable))
+        if not path.is_absolute():
+            raise RuntimeError("Codex yürütücüsü mutlak yol olmalı")
+        if _ancestors_problem(path, "Codex yürütücüsü", allow_leaf_file=True):
+            raise RuntimeError("Codex yürütücüsü yolu doğrulanamadı")
+        try:
+            st = os.lstat(path)
+        except OSError as exc:
+            raise RuntimeError("Codex yürütücüsü okunamadı") from exc
+        if path.is_symlink() or bool(getattr(st, "st_file_attributes", 0) & 0x400) or not path.is_file():
+            raise RuntimeError("Codex yürütücüsü geçerli bir dosya değil")
+        with path.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        if actual != expected_sha256.lower():
+            raise RuntimeError("Codex yürütücüsü onaylanan özetten farklı")
+        return str(path)
+
     def start(self, prompt, project_path, *, sandbox="read-only", approval="never",
               squad_task_id=None, squad_agent_id=None, resume_thread_id=None,
               timeout=None, model: str | None = None, effort: str | None = None,
               desktop_connection=None, tool_guard=False, project_read=False, should_abort=None,
-              web=False) -> dict:
-        if not self.executable:
+              web=False, account_chat=False, codex_home=None, account_executable=None,
+              account_executable_sha256=None, run_id=None) -> dict:
+        if not self.executable and not (account_chat and account_executable):
             raise RuntimeError(self._init_error or "Codex CLI was not found")
+        if account_chat and not (tool_guard and sandbox == "read-only" and approval == "never" and not web
+                                 and desktop_connection is None and not project_read and not resume_thread_id
+                                 and not model and not effort):
+            # 27 Nov (Fides ChatGPT-channel design): the free chat's account profile is one fixed shape.
+            raise ValueError("ChatGPT hesabı sohbeti yalnız araçsız, salt okunur, taze bir çalışmadır")
+        if account_chat and not codex_home:
+            raise ValueError("ChatGPT hesabı sohbeti kendi Codex evinde çalışır")
+        pinned_executable = (self._verify_pinned_executable(account_executable, account_executable_sha256)
+                             if account_chat else None)
+        if run_id is not None and not (isinstance(run_id, str) and len(run_id) == 32
+                                       and all(c in "0123456789abcdef" for c in run_id)):
+            raise ValueError("Geçersiz çalışma kimliği")
         if web and (not tool_guard or desktop_connection is not None or project_read or sandbox != "read-only"):
             raise PermissionError("Codex web araması yalnız araçsız, salt okunur sohbette açılır.")
         text = str(prompt or "").strip()
@@ -383,7 +493,13 @@ class CodexRuntime:
             # the probe and the real run share one base environment.
             from core.cli_installer import cli_environment
             base_env = cli_environment()
-            guard_config = self._guarded_config(project, desktop_connection, should_abort, base_env, web=web)
+            if account_chat:
+                # The channel's own home, no keys, and the policy + feature cut for the probe AND the run.
+                base_env = account_only_environment(base_env, codex_home)
+                guard_config = self._verified_mcp_flags(account_profile_flags(), project, set(), should_abort,
+                                                        base_env, executable=pinned_executable)
+            else:
+                guard_config = self._guarded_config(project, desktop_connection, should_abort, base_env, web=web)
 
         clean_model = str(model or "").strip() or None
         clean_effort = str(effort or "").strip().lower() or None
@@ -391,11 +507,13 @@ class CodexRuntime:
             raise ValueError(f"Unsupported Codex reasoning effort: {clean_effort}")
 
         is_writer = sandbox in {"workspace-write", "danger-full-access"}
-        run_id = uuid.uuid4().hex
+        run_id = run_id or uuid.uuid4().hex
         project_key = os.path.normcase(str(project))
         started_wall = time.time()
         timeout_seconds = self._parse_timeout_seconds(timeout)
         with self._lock:
+            if run_id in self._runs:
+                raise ValueError("Bu çalışma kimliği zaten kullanıldı")
             if is_writer and project_key in self._writers:
                 raise RuntimeError("This project already has an active write-capable agent")
             record = {
@@ -417,7 +535,9 @@ class CodexRuntime:
                 "cancel_requested": False,
                 "_oracle_seq": 0,
                 "_tool_guard": bool(tool_guard),
+                "_account_chat": bool(account_chat),
                 "_project_read": str(read_root) if read_root else None,
+                "_project_key": project_key,
             }
             self._runs[run_id] = record
             if is_writer:
@@ -468,8 +588,11 @@ class CodexRuntime:
                 str(resume_thread_id), "-",
             ]
         else:
-            args = common + ["--json", "--skip-git-repo-check", "-"]
-        command = self._command(args)
+            # The account chat keeps no session files and reads no user config.toml (auth stays in
+            # CODEX_HOME); both are exec options, so the MCP listing above keeps its own command.
+            account = ["--ephemeral", "--ignore-user-config"] if account_chat else []
+            args = common + ["--json", "--skip-git-repo-check", *account, "-"]
+        command = ([pinned_executable, *args] if account_chat else self._command(args))
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | CREATE_SUSPENDED
         job_errors: list[str] = []
         if should_abort and should_abort():
@@ -482,6 +605,8 @@ class CodexRuntime:
                     self._writers.pop(project_key, None)
             raise RuntimeError("Codex run cancelled before start")
         try:
+            if account_chat:
+                self._verify_pinned_executable(pinned_executable, account_executable_sha256)
             from core.cli_installer import cli_environment, with_project
             process_options = {"env": with_project(desktop_env if desktop_env is not None
                                                    else base_env if base_env is not None else cli_environment(),
@@ -492,25 +617,43 @@ class CodexRuntime:
                 encoding="utf-8", errors="replace", creationflags=flags,
                 **process_options,
             )
-            job_bound = bind_kill_on_close_job(process, resume=True, error_sink=job_errors.append)
         except Exception:
+            # No process was created: a verified "never started" (Fides D2-4).
             with self._lock:
-                record["status"] = "failed"
-                record["finished_at"] = time.time()
+                record.update(status="failed", finished_at=time.time(), process_started=False,
+                              cleanup_pending=False, process_exit_confirmed=True)
                 if self._writers.get(project_key) == run_id:
                     self._writers.pop(project_key, None)
             raise
-
+        with self._lock:
+            # From here the process is owned by this run: a later failure keeps it reachable for
+            # cancel()'s cleanup retry instead of forgetting it (Fides D2-4).
+            record.update(process_started=True, pid=process.pid)
+            self._processes[run_id] = process
         try:
+            job_bound = bind_kill_on_close_job(process, resume=True, allow_unowned=not account_chat,
+                                              error_sink=job_errors.append)
+            if account_chat and not job_bound:
+                raise RuntimeError("ChatGPT hesabı süreci sahiplenilemedi")
             process.stdin.write(text)
             process.stdin.close()
         except Exception:
-            process.terminate()
+            try:
+                stop_process_tree(process, timeout=5)  # the whole tree, as cancel() does
+            except Exception:
+                pass
+            try:
+                exited = process.poll() is not None and not owned_cleanup_pending(process)
+            except Exception:
+                exited = False
             with self._lock:
-                record["status"] = "failed"
-                record["finished_at"] = time.time()
-                if self._writers.get(project_key) == run_id:
-                    self._writers.pop(project_key, None)
+                record.update(status="failed", finished_at=time.time(), cleanup_pending=not exited,
+                              process_exit_confirmed=exited)
+                if exited:
+                    self._processes.pop(run_id, None)
+                    # Fides P2 (20261128): the writer lock stays held until process-tree exit is confirmed.
+                    if self._writers.get(project_key) == run_id:
+                        self._writers.pop(project_key, None)
             raise
 
         with self._lock:
@@ -581,7 +724,7 @@ class CodexRuntime:
                 stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | CREATE_SUSPENDED,
                 env=cli_environment())
-            job_bound = bind_kill_on_close_job(process, resume=True, error_sink=job_errors.append)
+            job_bound = bind_kill_on_close_job(process, resume=True, allow_unowned=True, error_sink=job_errors.append)
         except Exception as exc:
             finish("failed", exc, no_process=True)
             raise
@@ -739,8 +882,8 @@ class CodexRuntime:
                 raise KeyError(f"Unknown Codex run: {run_id}")
             record = self._runs[run_id]
             process = self._processes.get(run_id)
-            retry_cleanup = (record["status"] in self.TERMINAL and record.get("cleanup_pending") is True
-                             and process is not None)
+            retry_cleanup = (record.get("cleanup_pending") is True and process is not None
+                             and (record["status"] in self.TERMINAL or record.get("_watcher_done") is True))
             if record["status"] in self.TERMINAL and not retry_cleanup:
                 return self.get(run_id)
             if not retry_cleanup:
@@ -759,7 +902,13 @@ class CodexRuntime:
                 close_process_job(process)
                 with self._lock:
                     record.update(cleanup_pending=False, process_exit_confirmed=True, exit_code=process.poll())
+                    if record["status"] not in self.TERMINAL:
+                        record["status"] = "cancelled" if record.get("cancel_requested") else "failed"
+                        record["finished_at"] = record.get("finished_at") or time.time()
                     self._processes.pop(run_id, None)
+                    project_key = record.get("_project_key") or os.path.normcase(str(record.get("project") or ""))
+                    if self._writers.get(project_key) == run_id:
+                        self._writers.pop(project_key, None)
             return self.get(run_id)
         if owned_cleanup_pending(process):
             stop_process_tree(process, timeout=max(1, timeout))
@@ -1116,6 +1265,8 @@ class CodexRuntime:
                         })
         finally:
             with self._lock:
+                if run_id in self._runs:
+                    self._runs[run_id]["_watcher_done"] = True
                 if exit_known:
                     close_process_job(process)
                     self._processes.pop(run_id, None)

@@ -55,16 +55,45 @@ class WatchService : Service() {
                 val api = Prefs.api(this)
                 val conversation = Prefs.conversation(this)
                 val after = Prefs.lastSeq(this)
-                // First contact, or the desktop switched conversation: catch up silently.
-                if (conversation.isEmpty() || after == 0) {
+                val secAfter = Prefs.securitySeq(this)
+                val secStream = Prefs.securityStream(this)
+                // First contact: establish independent security cursor + conversation cursor silently.
+                if (conversation.isEmpty() || secAfter < 0) {
                     val now = api.state(0, 0)
                     Prefs.saveCursor(this, now.conversationId, now.lastSeq)
+                    if (secAfter < 0) Prefs.saveSecurityCursor(this, now.securityStreamId, now.securityLastSeq)
                     wasBusy = now.busy
                     status(if (now.busy) "Ekip çalışıyor" else "Ekip dinleniyor")
                     continue
                 }
-                val s = api.state(after, 25)
+                val s = api.state(after, 25, secAfter, secStream)
                 failures = 0
+                // High security alerts use a stream-id + seq cursor: survive empty chats, A->B switches,
+                // deleted/recreated security logs, and reconnect batches without silent drops.
+                val sameStream = s.securityStreamId.isNotEmpty() && s.securityStreamId == secStream
+                val freshSec = s.securityAlerts.filter { it.severity == "high" && (!sameStream || it.seq > secAfter) }
+                if (freshSec.isNotEmpty()) {
+                    val latest = freshSec.last()
+                    val alertTitle = if (freshSec.size == 1) "Güvenlik uyarısı" else "${freshSec.size} güvenlik uyarısı"
+                    val alertBody = if (freshSec.size == 1) {
+                        latest.title.ifBlank { latest.text.take(200) }
+                    } else {
+                        freshSec.joinToString(" · ") { it.title.ifBlank { it.text.take(80) } }.take(320) +
+                            " — Eos · Güvenlik kaydını açın"
+                    }
+                    if (Prefs.alarms(this)) {
+                        Notifier.alarm(this, alertTitle, alertBody, latest.conversationId)
+                    } else {
+                        Notifier.update(this, alertTitle, alertBody)
+                    }
+                    Prefs.saveSecurityCursor(
+                        this,
+                        s.securityStreamId,
+                        if (sameStream) maxOf(secAfter, latest.seq) else latest.seq,
+                    )
+                } else if (s.securityStreamId != secStream || s.securityLastSeq < secAfter) {
+                    Prefs.saveSecurityCursor(this, s.securityStreamId, s.securityLastSeq)
+                }
                 if (s.conversationId != conversation || s.lastSeq < after) {
                     Prefs.saveCursor(this, s.conversationId, s.lastSeq)
                     wasBusy = s.busy
@@ -74,13 +103,10 @@ class WatchService : Service() {
                 val failed = fresh.lastOrNull { it.failed }
                 // "Bitince haber ver": SpeS's finish report rings like a call and is read aloud on Konuş.
                 val report = fresh.lastOrNull { it.report }
-                // Eos's security alerts (14 Nov): high rings like a call, medium is a notification.
-                val danger = fresh.lastOrNull { it.alert?.severity == "high" }
+                // Eos's medium alerts when viewing Eos · Güvenlik directly (high alerts already handled above).
                 val warning = fresh.lastOrNull { it.alert?.severity == "medium" }
                 when {
-                    danger != null && Prefs.alarms(this) ->
-                        Notifier.alarm(this, "Güvenlik uyarısı", danger.alert?.title ?: danger.text.take(200))
-                    danger != null -> Notifier.update(this, "Güvenlik uyarısı", danger.text.take(400))
+                    freshSec.isNotEmpty() -> { /* already delivered via independent security cursor */ }
                     warning != null -> Notifier.update(this, "Güvenlik: " + (warning.alert?.title ?: ""), warning.text.take(400))
                     report != null && Prefs.alarms(this) ->
                         Notifier.alarm(this, if ("başarısız" in report.text) "Görev bitti: başarısız" else "Görev bitti",

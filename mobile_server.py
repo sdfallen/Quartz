@@ -75,6 +75,8 @@ class MobileGateway:
         self.host, self.port = host, port
         self._server = None
         self._attempts = defaultdict(deque)
+        self._legacy_client_lock = threading.Lock()
+        self._legacy_clients = {}  # client key -> last seen (API 6 apps send no X-Spes-Api header)
         saved = load_json(ACCESS_FILE, {})
         self.token = str(saved.get("token", "")) if isinstance(saved, dict) else ""
         if len(self.token) < 32:
@@ -88,8 +90,109 @@ class MobileGateway:
             raise LookupError("Ekip sohbeti henüz hazır değil")
         return chat
 
-    def snapshot(self, after=0):
-        """Active conversation, busy flag and the messages newer than ``after`` (a sequence number)."""
+    def _security_high_alerts(self, chat, sec_after=None, sec_stream=None):
+        """Conversation-independent high security alerts from Eos · Güvenlik (stream ID + durable seq)."""
+        store = getattr(chat, "store", None)
+        if store is None or not hasattr(store, "list") or not hasattr(store, "get"):
+            return "", 0, []
+        sec_id = None
+        try:
+            for item in store.list() or []:
+                if isinstance(item, dict) and item.get("kind") == "security":
+                    sec_id = item.get("id")
+                    break
+        except Exception:
+            return "", 0, []
+        if not sec_id:
+            return "", 0, []
+        stream_id = str(sec_id)
+        try:
+            sec_conv = store.get(sec_id) or {}
+        except Exception:
+            return stream_id, 0, []
+        all_high = []
+        last_sec_seq = 0
+        for idx, msg in enumerate(sec_conv.get("messages") or []):
+            meta = msg.get("metadata") or {}
+            alert = meta.get("security_alert")
+            if not isinstance(alert, dict) or alert.get("severity") != "high":
+                continue
+            seq = int(msg.get("sequence") or meta.get("sequence") or idx + 1)
+            last_sec_seq = max(last_sec_seq, seq)
+            all_high.append({
+                "id": str(alert.get("id") or msg.get("id") or ""),
+                "seq": seq,
+                "severity": "high",
+                "title": str(alert.get("title") or "Güvenlik uyarısı"),
+                "text": str(msg.get("content") or "")[:4000],
+                "actions": list(alert.get("actions") or []),
+                "conversation_id": stream_id,
+                "notify": str(meta.get("notify") or "call"),
+            })
+        if sec_after is None:
+            return stream_id, last_sec_seq, all_high[-20:]
+        # Stream recreated (new conversation id) or truncated: never drop new-generation alerts.
+        stream_changed = (sec_stream is not None and str(sec_stream) != stream_id)
+        if stream_changed or last_sec_seq < sec_after:
+            effective_after = 0
+        else:
+            effective_after = sec_after
+        alerts = [a for a in all_high if a["seq"] > effective_after]
+        return stream_id, last_sec_seq, alerts
+
+    LEGACY_CLIENT_TTL = 180.0  # old apps poll at least every ~25 s while watching
+
+    def note_state_client(self, api_level, client_key):
+        """Record who asked for /api/state. A request without ``X-Spes-Api >= 7`` is an old API 6 app.
+
+        Every new request carries the header (alarm watcher, voice, UI), so a new app can never be
+        mistaken for an old one; and a new app's request never clears an old app's record, which
+        only expires when that old app has not been seen for ``LEGACY_CLIENT_TTL`` seconds.
+        """
+        if api_level >= 7:
+            return False
+        now = time.time()
+        with self._legacy_client_lock:
+            first_seen = client_key not in self._legacy_clients
+            self._legacy_clients[client_key] = now
+            for key in [k for k, seen in self._legacy_clients.items() if now - seen > self.LEGACY_CLIENT_TTL]:
+                self._legacy_clients.pop(key, None)
+        if first_seen:
+            log.warning(
+                "Legacy mobile client (API 6) is connected; it cannot raise high security alarms. "
+                "Install the API 7 Android app on that phone."
+            )
+        return True
+
+    def legacy_client_warning(self):
+        """Upgrade warning while an API 6 app was seen within the last few minutes, else None."""
+        now = time.time()
+        with self._legacy_client_lock:
+            active = any(now - seen <= self.LEGACY_CLIENT_TTL for seen in self._legacy_clients.values())
+        if not active:
+            return None
+        return {
+            "id": "mobile_apk_upgrade",
+            "status": "warn",
+            "min_api": 7,
+            "summary_tr": "Telefondaki SpeS uygulaması eski sürüm (API 6); yüksek güvenlik alarmları için telefon uygulamasını güncelleyin.",
+            "fix_tr": "Yeni SpeS Android APK (API 7) sürümünü telefona kurun.",
+        }
+
+    def with_upgrade_warning(self, health):
+        """Add the upgrade warning to an environment-health dict (same merge for every desktop path)."""
+        warn = self.legacy_client_warning()
+        if not warn or not isinstance(health, dict):
+            return health
+        merged = dict(health)
+        checks = [c for c in (merged.get("checks") or []) if not (isinstance(c, dict) and c.get("id") == warn["id"])]
+        merged["checks"] = [warn] + checks
+        if merged.get("status") in {None, "", "ok", "pass", "unknown"}:
+            merged["status"] = "warn"
+        return merged
+
+    def snapshot(self, after=0, sec_after=None, sec_stream=None):
+        """Active conversation, busy flag, messages newer than ``after``, and independent security alerts."""
         chat = self._chat()
         conv = chat.store.get_active() or {}
         turn = chat.poll_active() or {}
@@ -112,9 +215,10 @@ class MobileGateway:
                 "report": bool(meta.get("report")),
                 # Research cards (14 Nov): already bounded and http(s)-only on the host.
                 "cards": [c for c in (meta.get("cards") or []) if isinstance(c, dict)][:12],
-                # Eos's security alert: the phone rings for high ones and shows its actions.
+                # Eos's security alert: kept on messages when viewing Eos · Güvenlik directly.
                 "alert": ({k: meta["security_alert"].get(k) for k in ("id", "severity", "title", "actions")}
                           if isinstance(meta.get("security_alert"), dict) else None),
+                **({"notify": meta["notify"]} if meta.get("notify") else {}),
                 "attachments": [str(a.get("name") or "") for a in (meta.get("attachments") or []) if isinstance(a, dict)][:10],
                 "memory": ("saved" if (meta.get("memory") or {}).get("saved") else
                            "secret" if (meta.get("memory") or {}).get("reason") == "secret" else ""),
@@ -122,6 +226,9 @@ class MobileGateway:
             })
         if after <= 0:
             rows = rows[-MAX_MESSAGES:]
+        security_stream_id, security_last_seq, security_alerts = self._security_high_alerts(
+            chat, sec_after=sec_after, sec_stream=sec_stream,
+        )
         progress = turn.get("agent_progress") or {}
         working = sorted(a for a, v in progress.items() if isinstance(v, dict) and v.get("status") in {"running", "working", "started"})
         return {"conversation": {"id": conv.get("id"), "title": conv.get("title") or "Sohbet",
@@ -129,16 +236,22 @@ class MobileGateway:
                 "mode": conv.get("agent") or "collaboration", "working": [PERSONA.get(a, a) for a in working],
                 "busy": bool(turn.get("active")), "status": turn.get("status") or "idle",
                 "progress": str((turn.get("metadata") or {}).get("progress_step") or ""),
-                "last_seq": last_seq, "messages": rows}
+                "last_seq": last_seq, "messages": rows,
+                "min_security_api": 7,
+                "security_upgrade_required": False,
+                "security_stream_id": security_stream_id,
+                "security_last_seq": security_last_seq, "security_alerts": security_alerts}
 
-    def wait_snapshot(self, after=0, wait=0.0):
-        """Long poll: return as soon as a newer message arrives or the busy flag changes."""
-        first = self.snapshot(after)
+    def wait_snapshot(self, after=0, wait=0.0, sec_after=None, sec_stream=None):
+        """Long poll: return as soon as a newer message, busy change or new high security alert arrives."""
+        first = self.snapshot(after, sec_after=sec_after, sec_stream=sec_stream)
+        has_new_alert = (sec_after is not None and bool(first["security_alerts"]))
         deadline = time.time() + max(0.0, min(float(wait), 25.0))
-        while time.time() < deadline and not first["messages"]:
-            time.sleep(.8)
-            current = self.snapshot(after)
-            if current["messages"] or current["busy"] != first["busy"]:
+        while time.time() < deadline and not first["messages"] and not has_new_alert:
+            time.sleep(.2)
+            current = self.snapshot(after, sec_after=sec_after, sec_stream=sec_stream)
+            sec_woke = (sec_after is not None and bool(current["security_alerts"]))
+            if current["messages"] or current["busy"] != first["busy"] or sec_woke:
                 return current
         return first
 
@@ -240,7 +353,8 @@ class MobileGateway:
             limits = limits_snapshot()
         except Exception:
             limits = {}
-        health = status.get("environment_health") or {}
+        health = self.with_upgrade_warning(status.get("environment_health") or {})
+        health_status = health.get("status") or "unknown"
         warnings = [{"title": str(c.get("summary_tr") or c.get("id") or ""), "fix": str(c.get("fix_tr") or "")}
                     for c in health.get("checks") or [] if isinstance(c, dict) and c.get("status") not in {"ok", "pass"}][:8]
         projects, project = [], {}
@@ -254,7 +368,7 @@ class MobileGateway:
         return {"mode": conv.get("agent") or "collaboration",
                 "conversation": {"id": conv.get("id"), "title": conv.get("title") or "Sohbet", "space": conv.get("space") or "work"},
                 "project": project, "projects": projects, "agents": agents, "limits": limits,
-                "health": {"status": health.get("status") or "unknown", "warnings": warnings},
+                "health": {"status": health_status, "warnings": warnings},
                 "evidence": self._evidence(conv.get("messages") or [])}
 
     def conversations(self):
@@ -325,7 +439,7 @@ class MobileGateway:
                 if not self._authorized(): self._json(401, {"error": "Yetkisiz erişim"}); return
                 if path == "/api/health": self._json(200, {"components": gateway.assistant.health_status()}); return
                 if path == "/api/tasks": self._json(200, gateway.assistant.list_tasks()); return
-                if path == "/api/ping": self._json(200, {"app": "SpeS", "api": 6, "speech": gateway.speech().available()}); return
+                if path == "/api/ping": self._json(200, {"app": "SpeS", "api": 7, "min_security_api": 7, "speech": gateway.speech().available()}); return
                 if path in ("/api/overview", "/api/conversations", "/api/memory"):
                     try: self._json(200, gateway.overview() if path == "/api/overview" else
                                     gateway.conversations() if path == "/api/conversations" else {"items": gateway._chat().memory_list()})
@@ -336,7 +450,16 @@ class MobileGateway:
                     query = parse_qs(urlparse(self.path).query)
                     try:
                         after = int((query.get("after") or ["0"])[0]); wait = float((query.get("wait") or ["0"])[0])
-                        self._json(200, gateway.wait_snapshot(after, wait))
+                        raw_sec = (query.get("sec_after") or [None])[0]
+                        sec_after = int(raw_sec) if raw_sec is not None else None
+                        sec_stream = (query.get("sec_stream") or [None])[0]
+                        try: api_level = int(self.headers.get("X-Spes-Api", "0") or 0)
+                        except ValueError: api_level = 0
+                        client_key = f"{self.client_address[0]}|{self.headers.get('User-Agent', '')[:80]}"
+                        legacy = gateway.note_state_client(api_level, client_key)
+                        body = gateway.wait_snapshot(after, wait, sec_after=sec_after, sec_stream=sec_stream)
+                        if legacy: body["security_upgrade_required"] = True
+                        self._json(200, body)
                     except ValueError: self._json(400, {"error": "Geçersiz sorgu"})
                     except LookupError as exc: self._json(503, {"error": str(exc)})
                     except Exception: log.exception("Mobile state failed"); self._json(500, {"error": "Durum okunamadı"})

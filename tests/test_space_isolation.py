@@ -115,9 +115,61 @@ class SecurityAlertsStayInWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.texts(self.task), [])
         self.assertEqual(self.store.get_active()["id"], self.chat["id"], "the user stays where they are")
 
-    def test_a_high_alert_still_reaches_the_open_conversation(self):
+    def test_high_and_medium_alerts_both_go_to_eos_security_log_with_banner_and_call(self):
         self.alert("high")
-        self.assertTrue(any("Güvenlik uyarısı (Yüksek)" in t for t in self.texts(self.chat)))
+        log = self.security_log()
+        self.assertEqual(self.texts(self.chat), [], "high alert must not pollute active Sohbet")
+        self.assertEqual(self.texts(self.task), [])
+        self.assertEqual(self.store.get_active()["id"], self.chat["id"], "user stays where they are")
+        high_msgs = [m for m in log["messages"] if (m.get("metadata") or {}).get("security_alert", {}).get("severity") == "high"]
+        self.assertEqual(len(high_msgs), 1)
+        self.assertEqual(high_msgs[0]["metadata"]["notify"], "call")
+        banner = self.service._security_banner(self.chat["id"])
+        self.assertTrue(banner["visible"])
+        self.assertEqual(banner["conversation_id"], log["id"])
+        # Opening Eos · Güvenlik marks the high alert seen and hides the banner.
+        self.assertFalse(self.service._security_banner(log["id"])["visible"])
+        self.assertFalse(self.service._security_banner(self.chat["id"])["visible"])
+
+    def test_team_and_single_agent_history_exclude_security_alerts_without_deleting_them(self):
+        from core.team_turn import team_history
+
+        self.store.append_message(self.chat["id"], "user", "nabıyonuz", sender="user")
+        self.store.append_message(
+            self.chat["id"], "assistant",
+            "Güvenlik uyarısı (Yüksek): Kodlanmış PowerShell. PID 2864",
+            sender="quartz",
+            metadata={"sender": "quartz", "persona": "Eos", "status": "completed",
+                      "security_alert": {"id": "old-high", "severity": "high", "title": "Kodlanmış PowerShell"}},
+        )
+        self.store.append_message(
+            self.chat["id"], "assistant",
+            "Eos: Süreç durduruldu.",
+            sender="quartz",
+            metadata={"sender": "quartz", "persona": "Eos", "status": "completed",
+                      "security_result": {"alert": "old-high", "action": "stop", "undo": False}},
+        )
+        self.store.append_message(self.chat["id"], "assistant", "İyiyiz, sohbet ediyoruz.", sender="claude")
+
+        stored = self.store.get(self.chat["id"])["messages"]
+        self.assertEqual(len(stored), 4, "stored historical messages are never deleted")
+
+        team_ctx = team_history(stored)
+        self.assertIn("nabıyonuz", team_ctx)
+        self.assertIn("İyiyiz, sohbet ediyoruz.", team_ctx)
+        self.assertNotIn("Kodlanmış PowerShell", team_ctx)
+        self.assertNotIn("Süreç durduruldu", team_ctx)
+
+        single_ctx = AgentChatService._format_history_context(stored)
+        self.assertIn("nabıyonuz", single_ctx)
+        self.assertIn("İyiyiz, sohbet ediyoruz.", single_ctx)
+        self.assertNotIn("Kodlanmış PowerShell", single_ctx)
+        self.assertNotIn("Süreç durduruldu", single_ctx)
+
+    def test_security_banner_is_present_and_visible_in_sohbet(self):
+        self.assertIn('id="securityBanner"', gui._HTML)
+        self.assertIn('id="securityBannerOpen"', gui._HTML)
+        self.assertNotIn(':root[data-space="chat"] #securityBanner', gui._HTML)
 
     def test_the_log_survives_a_restart_and_is_reused(self):
         self.alert("medium")

@@ -222,7 +222,8 @@ def load_scenario(project) -> tuple[dict | None, str]:
     if not path.is_file():
         return None, "senaryo yok"
     try:
-        raw = path.read_bytes()
+        with path.open("rb") as fh:
+            raw = fh.read(MAX_BYTES + 1)
         if len(raw) > MAX_BYTES:
             raise ScenarioError("dosya çok büyük")
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=_no_duplicates, parse_constant=_no_constant)

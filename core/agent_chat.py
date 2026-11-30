@@ -323,6 +323,8 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
             return {
                 "repair_plan": self.repair_plan_entry.summary(conv.get('id')),
                 "environment_health": health,
+                "security_banner": self._security_banner(conv.get("id") if conv else None),
+                "resume_card": self.resume_card_snapshot(),
                 "notion_tools": self._notion_tools_payload(conv.get("id") if conv else None),
                 "active_conversation": conv,
                 "preferences": self.store.preferences(),
@@ -413,11 +415,12 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
                     return self.store.select(item["id"])
             return self.new_conversation(project_id=project["id"])
 
-    def close(self):
+    def close(self, *, job_join_timeout: float = 3.0):
         with self._lock:
             self._closed = True
             self._plan_generation = self.__dict__.get("_plan_generation", 0) + 1
-        for job in list(self.__dict__.get("_long_jobs", {}).values()):
+            jobs = list(self.__dict__.get("_long_jobs", {}).values())
+        for job in jobs:
             job.halt()  # resumable after restart; Stop is the user's only final word
         self.free_stop()  # Fides FS2: no free round writes after closing
         session = self.__dict__.get("_desktop_session")
@@ -428,14 +431,30 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
                 pass
         try:
             result = self.cancel_active()
+            # Wait for long-job threads outside self._lock so close receipt reflects true liveness (D2).
+            deadline = time.time() + max(0.0, float(job_join_timeout))
+            for job in jobs:
+                t = getattr(job, "thread", None)
+                if t is not None and t.is_alive():
+                    remaining = max(0.0, deadline - time.time())
+                    if remaining > 0:
+                        t.join(timeout=remaining)
         finally:
             self.previews.stop_all()
             if getattr(self, "security", None) is not None:
                 self.security.stop()
             self._diagnostics.close()
             self._environment_health.close()
-        return {"status": result["stop_receipt"]["status"],
-                "components": {"chat": result["stop_receipt"]}}
+        alive_jobs = [job.ledger.data["id"] for job in jobs if getattr(job, "thread", None) is not None and job.thread.is_alive()]
+        chat_status = result["stop_receipt"]["status"]
+        overall = "pending" if alive_jobs or chat_status != "confirmed" else "confirmed"
+        return {
+            "status": overall,
+            "components": {
+                "chat": result["stop_receipt"],
+                "long_jobs": {"status": "pending" if alive_jobs else "confirmed", "alive_jobs": alive_jobs},
+            },
+        }
 
     def _queue_instruction(self, text, agent, conversation_id, write, full_access):
         """Called with the ownership lock. Queue text, never a second executor."""
@@ -835,35 +854,48 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
 
     def panel_result(self, cid):
         """The panel's first view after a build: a live page for HTML, else the best file."""
+        from urllib.parse import quote
         from core.local_preview import best_preview_file
         files = self.panel_files(cid)
         best = best_preview_file(files["project"])
+        root = self._project_root(self.store.get(cid))
+        preview_base = ""
+        if root is not None and any(str(f).lower().endswith((".html", ".htm")) for f in files["project"]):
+            preview_base = self.previews.url_for(root)
         open_view = None
         if best:
-            root = self._project_root(self.store.get(cid))
-            if best.lower().endswith((".html", ".htm")) and root is not None:
-                from urllib.parse import quote
-                open_view = {"kind": "web", "file": best, "url": self.previews.url_for(root) + quote(best)}
+            if best.lower().endswith((".html", ".htm")) and preview_base:
+                open_view = {"kind": "web", "file": best, "url": preview_base + quote(best, safe="/")}
             else:
                 open_view = {"kind": "file", "scope": "project", "path": best}
-        return {**files, "open": open_view}
+        return {**files, "preview_base": preview_base, "open": open_view}
 
     def panel_read(self, cid, scope, path, batch=None):
-        """One file for the panel, only from the lists panel_files returns."""
+        """One file (or extracted ZIP entry/listing) for the panel, strictly within panel_files."""
         self._refuse_if_free(cid)
-        from core.local_preview import read_for_panel
+        from core.local_preview import list_dir_for_panel, read_for_panel
         files = self.panel_files(cid)
-        rel = str(path or "")
+        rel = str(path or "").replace("\\", "/")
         if scope == "project":
             if rel not in files["project"]:
                 raise PermissionError("Bu dosya bu sohbetin sonuçlarında yok")
             return read_for_panel(self._project_root(self.store.get(cid)), rel)
         if scope == "attachment":
-            match = next((a for a in files["attachments"] if a["batch"] == batch and a["path"] == rel), None)
-            if match is None or rel.endswith("/"):
-                raise PermissionError("Bu ek bu sohbette yok ya da bir klasör")
             folder = self.attachments.root / re.sub(r"[^A-Za-z0-9_-]", "", cid)[:40] / str(batch)
-            return read_for_panel(folder, rel)
+            exact = next((a for a in files["attachments"] if a["batch"] == batch and a["path"] == rel), None)
+            if exact is not None:
+                if rel.endswith("/"):
+                    return list_dir_for_panel(folder, rel)
+                return read_for_panel(folder, rel)
+            # Child entry strictly inside an attached extracted ZIP directory (B6).
+            in_archive = any(
+                a["batch"] == batch and str(a.get("path") or "").endswith("/")
+                and rel.startswith(str(a["path"])) and not rel.endswith("/")
+                for a in files["attachments"]
+            )
+            if in_archive:
+                return read_for_panel(folder, rel)
+            raise PermissionError("Bu ek bu sohbette yok ya da erişime kapalı")
         raise ValueError("Bilinmeyen kaynak")
 
     # -- Eos, the security watcher (14 Nov) ------------------------------------------
@@ -876,12 +908,70 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
         return self.security
 
     def _alert_conversation(self, severity) -> str:
-        """Where Eos speaks. A medium finding goes to Eos's own Workspace log, never into a task
-        or a Sohbet (live 24 Nov: 84 alerts filled a task). A high one rings the phone, so it
-        stays where the user is."""
-        if severity == "high":
-            return self.store.get_active()["id"]
+        """Where Eos speaks (29 Nov): ALL security alerts (medium and high) go strictly to
+        Eos · Güvenlik, never into an active chat or task."""
         return self.store.special_conversation("security", "Eos · Güvenlik", "work")
+
+    def _find_security_conversation_id(self) -> str | None:
+        """Existing Eos · Güvenlik conversation id, without creating one."""
+        try:
+            for item in self.store.list():
+                if item.get("kind") == "security":
+                    return item.get("id")
+        except Exception:
+            pass
+        return None
+
+    def _security_banner(self, active_cid: str | None) -> dict:
+        """Visible banner for unseen high security alerts when the user is in another chat."""
+        sec_id = self._find_security_conversation_id()
+        if not sec_id:
+            return {"visible": False, "conversation_id": None, "count": 0, "latest": None}
+        try:
+            sec_conv = self.store.get(sec_id)
+        except Exception:
+            return {"visible": False, "conversation_id": sec_id, "count": 0, "latest": None}
+        messages = sec_conv.get("messages") or []
+        max_seq = 0
+        acted_ids: set[str] = set()
+        for idx, msg in enumerate(messages):
+            meta = msg.get("metadata") or {}
+            seq = int(msg.get("sequence") or meta.get("sequence") or idx + 1)
+            max_seq = max(max_seq, seq)
+            res = meta.get("security_result")
+            if isinstance(res, dict) and res.get("alert"):
+                acted_ids.add(str(res["alert"]))
+        seen_seq = int(getattr(self, "_security_seen_seq", 0) or 0)
+        if active_cid == sec_id:
+            self._security_seen_seq = max(seen_seq, max_seq)
+            return {"visible": False, "conversation_id": sec_id, "count": 0, "latest": None}
+        now = time.time()
+        unseen = []
+        for idx, msg in enumerate(messages):
+            meta = msg.get("metadata") or {}
+            alert = meta.get("security_alert")
+            if not isinstance(alert, dict) or alert.get("severity") != "high":
+                continue
+            seq = int(msg.get("sequence") or meta.get("sequence") or idx + 1)
+            if seq <= seen_seq:
+                continue
+            aid = str(alert.get("id") or "")
+            if aid and aid in acted_ids:
+                continue
+            expires = float(alert.get("expires") or 0)
+            if expires > 0 and expires < now:
+                continue
+            unseen.append({
+                "id": aid,
+                "severity": "high",
+                "title": str(alert.get("title") or "Güvenlik uyarısı")[:160],
+                "detail": str(alert.get("detail") or "")[:300],
+                "notify": meta.get("notify") or "call",
+                "seq": seq,
+            })
+        if not unseen:
+            return {"visible": False, "conversation_id": sec_id, "count": 0, "latest": None}
+        return {"visible": True, "conversation_id": sec_id, "count": len(unseen), "latest": unseen[-1]}
 
     def _post_security_alert(self, alert):
         # Low findings (a new download) stay in the watcher's list; the rest is said in chat.
@@ -1079,6 +1169,8 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
             m for m in cls._without_reviews(messages)
             if m.get("id") not in exclude_ids and (m.get("content") or "").strip()
             and (m.get("metadata") or {}).get("instruction_state") not in {"queued","cancelled","interrupted"}
+            and not (m.get("metadata") or {}).get("security_alert")
+            and not (m.get("metadata") or {}).get("security_result")
         ][-limit:]
         if not relevant:
             return ""
@@ -1169,6 +1261,10 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
             extended = self._extend_expired_job(target, text)
             if extended is not None:
                 return extended
+            # "2. adıma geri dön ve koyu tema yap" after a job finished/stopped/expired (28 Nov).
+            rewound = self._rewind_conversation_job(target, text)
+            if rewound is not None:
+                return rewound
         from core.skill_shelf import install_request, list_request, named_skill
         skill = None
         skill_install = install_request(text)

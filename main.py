@@ -413,7 +413,13 @@ class IPCServer:
                 return {"status": "error", "data": str(exc)}
 
         if action == "chat_status":
-            return {"status": "ok", "data": self._get_agent_chat().status()}
+            data = self._get_agent_chat().status()
+            if isinstance(data, dict) and _mobile_gateway is not None:
+                legacy_warn = _mobile_gateway.legacy_client_warning()
+                if legacy_warn:
+                    data["mobile_upgrade_warning"] = legacy_warn
+                    data["environment_health"] = _mobile_gateway.with_upgrade_warning(data.get("environment_health") or {})
+            return {"status": "ok", "data": data}
 
         if action in {'repair_plan_preview', 'repair_plan_register', 'repair_plan_clear'}:
             permitted = {
@@ -437,7 +443,10 @@ class IPCServer:
 
         if action == "environment_health":
             force = (req.get('data') or {}).get('force') is True
-            return {"status": "ok", "data": self._get_agent_chat().status(force_health=force)['environment_health']}
+            health = self._get_agent_chat().status(force_health=force)['environment_health']
+            if _mobile_gateway is not None:
+                health = _mobile_gateway.with_upgrade_warning(health)
+            return {"status": "ok", "data": health}
 
         if action == 'chat_prepare_resume':
             data = req.get('data') or {}

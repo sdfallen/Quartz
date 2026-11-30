@@ -33,7 +33,7 @@ console.log(shortenWindowsPaths(String.raw`C:\x\y.exe kısa`));
         html = gui._HTML
         self.assertIn("Number(alert.expires) * 1000 < Date.now()", html)
         self.assertIn("'Bu uyarının süresi doldu; işlem artık yapılamaz.'", html)
-        self.assertIn("note.textContent = action === 'ignore' ? 'Yoksayıldı.' : said;", html)
+        self.assertIn("showSecNote(action === 'ignore' ? 'Yoksayıldı.' : said);", html)
         self.assertIn("body.title = view.summary;", html)
 
 

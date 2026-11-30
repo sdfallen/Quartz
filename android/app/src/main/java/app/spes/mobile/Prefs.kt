@@ -12,7 +12,7 @@ object Prefs {
 
     fun savePairing(c: Context, url: String, token: String) =
         sp(c).edit().putString("url", url).putString("token", token).putInt("last_seq", 0)
-            .putString("conversation", "").apply()
+            .putString("security_stream", "").putInt("security_seq", -1).putString("conversation", "").apply()
 
     fun forget(c: Context) = sp(c).edit().clear().apply()
 
@@ -27,5 +27,19 @@ object Prefs {
     fun saveCursor(c: Context, conversation: String, seq: Int) =
         sp(c).edit().putString("conversation", conversation).putInt("last_seq", seq).apply()
 
-    fun api(c: Context) = SpesApi(url(c), token(c))
+    fun securityStream(c: Context) = sp(c).getString("security_stream", "") ?: ""
+    fun securitySeq(c: Context) = sp(c).getInt("security_seq", -1)
+    fun saveSecurityCursor(c: Context, stream: String, seq: Int) =
+        sp(c).edit().putString("security_stream", stream).putInt("security_seq", seq).apply()
+
+    /** Stable random install id (not secret, not tied to the device); lets the desktop tell phones apart. */
+    fun clientId(c: Context): String {
+        val saved = sp(c).getString("client_id", "") ?: ""
+        if (saved.isNotEmpty()) return saved
+        val fresh = java.util.UUID.randomUUID().toString()
+        sp(c).edit().putString("client_id", fresh).apply()
+        return fresh
+    }
+
+    fun api(c: Context) = SpesApi(url(c), token(c), clientId(c))
 }
