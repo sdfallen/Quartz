@@ -368,6 +368,48 @@ console.log(JSON.stringify({ afterOpenClose, afterWorkClose }));
         self.assertTrue(out["afterWorkClose"]["hidden"])
         self.assertEqual(out["afterWorkClose"]["checkCalls"], 0)
 
+    def test_b2_first_show_work_result_succeeds_and_toolbar_toggle_cancels_in_flight_open(self):
+        out = _run_preview_js(r"""
+let checkCalls = 0;
+window.pywebview.api.preview_check_url = async (u) => { checkCalls++; return { status: 'ok', data: u }; };
+window.pywebview.api.preview_frame_policy = async () => ({ status: 'ok', data: 'allowed' });
+
+// 1. Fresh session (panelConvId === null): FIRST showWorkResult() must succeed (not self-cancel!)
+window.pywebview.api.panel_result = async () => ({
+  status: 'ok',
+  data: { project: ['index.html'], attachments: [], preview_base: 'http://127.0.0.1:4444/', open: { kind: 'web', file: 'index.html', url: 'http://127.0.0.1:4444/index.html' } },
+});
+currentConvId = 'conv-fresh';
+const firstOk = await showWorkResult();
+await flush();
+const afterFirst = { firstOk, shown: document.body.classList.contains('show-preview'), src: elements.get('previewFrame').src || null };
+
+// 2. Toolbar btnPreview toggle-hide while openPanelFile waits on panel_result -> must NOT reopen!
+const dToggle = deferred();
+window.pywebview.api.panel_result = () => dToggle.promise;
+const checksBefore = checkCalls;
+const pToggle = openPanelFile('project', 'a.html', '', 'a.html');
+await flush();
+elements.get('btnPreview').click();  // hides pane via toolbar toggle
+dToggle.resolve({
+  status: 'ok',
+  data: { project: ['a.html'], attachments: [], preview_base: 'http://127.0.0.1:4444/', open: { kind: 'web', file: 'a.html', url: 'http://127.0.0.1:4444/a.html' } },
+});
+await pToggle;
+await flush();
+const afterToolbarClose = {
+  shown: document.body.classList.contains('show-preview'),
+  newChecks: checkCalls - checksBefore,
+};
+
+console.log(JSON.stringify({ afterFirst, afterToolbarClose }));
+""")
+        self.assertTrue(out["afterFirst"]["firstOk"])
+        self.assertTrue(out["afterFirst"]["shown"])
+        self.assertEqual(out["afterFirst"]["src"], "http://127.0.0.1:4444/index.html")
+        self.assertFalse(out["afterToolbarClose"]["shown"])
+        self.assertEqual(out["afterToolbarClose"]["newChecks"], 0)
+
 
 class WorkPanelPreviewBackendTests(unittest.TestCase):
     def test_b4_preview_server_serves_hash_filename_from_panel_result(self):

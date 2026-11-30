@@ -99,15 +99,24 @@ JAVASCRIPT = r"""
     setPreviewNote('');
   }
 
-  function closePreview() {
-    showPreviewPane(false);
+  function cancelPendingPanelOpens() {
     panelOpenSeq++;
     panelWorkResultSeq++;
+    previewReqSeq++;
+  }
+
+  function closePreview() {
+    showPreviewPane(false);
+    cancelPendingPanelOpens();
     clearPreviewFrame();
   }
 
   btnPreview?.addEventListener('click', () => {
-    if (document.body.classList.contains('show-preview')) { showPreviewPane(false); return; }
+    if (document.body.classList.contains('show-preview')) {
+      cancelPendingPanelOpens();
+      showPreviewPane(false);
+      return;
+    }
     showPreviewPane(true);
     if (!previewUrl) previewAddress.focus();
   });
@@ -369,19 +378,21 @@ JAVASCRIPT = r"""
   let panelConvId = null;
   let panelFilesReqSeq = 0;
   let panelWorkResultSeq = 0;
+  function syncPanelConversation(convId) {
+    if (panelConvId === convId) return false;
+    // Another conversation: immediately clear stale file buttons, preview iframe, and in-flight opens (B1/B2/B3).
+    panelConvId = convId;
+    cancelPendingPanelOpens();
+    clearPreviewFrame();
+    panelFiles = {project: [], attachments: []};
+    renderPanelFiles();
+    viewerMessage('Ekibin yazdığı bir dosyayı ya da gönderdiğin bir eki seç.');
+    return true;
+  }
   async function refreshPanelFiles() {
     const convId = currentConvId || '';
     const reqSeq = ++panelFilesReqSeq;
-    if (panelConvId !== convId) {
-      // Another conversation: immediately clear stale file buttons, preview iframe, and in-flight opens (B1/B2/B3).
-      panelConvId = convId;
-      panelOpenSeq++;
-      panelWorkResultSeq++;
-      clearPreviewFrame();
-      panelFiles = {project: [], attachments: []};
-      renderPanelFiles();
-      viewerMessage('Ekibin yazdığı bir dosyayı ya da gönderdiğin bir eki seç.');
-    }
+    syncPanelConversation(convId);
     try {
       const result = await window.pywebview.api.panel_result(convId);
       if (reqSeq !== panelFilesReqSeq || (currentConvId || '') !== convId) return null;
@@ -398,6 +409,7 @@ JAVASCRIPT = r"""
   // After a build: open the result by itself (a page live, otherwise the best file).
   async function showWorkResult() {
     const convId = currentConvId || '';
+    syncPanelConversation(convId);
     const resSeq = ++panelWorkResultSeq;
     const data = await refreshPanelFiles();
     if (resSeq !== panelWorkResultSeq || (currentConvId || '') !== convId) return false;
