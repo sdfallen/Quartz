@@ -544,7 +544,7 @@ def observe(entry, project, evidence_dir, stop, interpreter, *, watch=WATCH_SECO
             if log is not None:
                 log.close()
             try:
-                data = log_path.read_bytes()[-4000:].decode("utf-8", errors="replace")
+                data = _read_tail_bytes(log_path, 4000).decode("utf-8", errors="replace")
             except OSError:
                 data = ""
             receipt["output_tail"] = _redact(data)[-1500:]
@@ -553,6 +553,18 @@ def observe(entry, project, evidence_dir, stop, interpreter, *, watch=WATCH_SECO
                                                        encoding="utf-8")
             except OSError:
                 receipt["receipt_error"] = True
+
+
+def _read_tail_bytes(path: Path, max_bytes: int = 4000) -> bytes:
+    """Read at most the last max_bytes of path by seeking from EOF (Fides Dilim F1)."""
+    limit = max(0, int(max_bytes))
+    if limit == 0:
+        return b""
+    with path.open("rb") as fh:
+        fh.seek(0, os.SEEK_END)
+        size = fh.tell()
+        fh.seek(max(0, size - limit), os.SEEK_SET)
+        return fh.read(limit)
 
 
 def verdict(receipt: dict) -> str:

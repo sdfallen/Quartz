@@ -31,28 +31,142 @@ def request_context(request_id: str):
 
 
 class SafeRotatingFileHandler(RotatingFileHandler):
-    """Windows-safe rotating file handler that catches and retries or gracefully handles WinError 32."""
+    """Windows-safe rotating file handler with exponential backoff and overflow cap under WinError 32.
+
+    Fides Dilim F2: while an external reader/antivirus holds the log file open, avoid sleeping
+    on every write and cap file growth until the lock clears, then recover rotation cleanly.
+    """
+
+    def __init__(
+        self,
+        filename,
+        mode="a",
+        maxBytes=0,
+        backupCount=0,
+        encoding=None,
+        delay=False,
+        errors=None,
+        *,
+        rollover_retry_base_s: float = 0.5,
+        rollover_retry_max_s: float = 60.0,
+        transient_retry_s: float = 0.02,
+        max_overflow_bytes: int | None = None,
+        clock=None,
+    ):
+        super().__init__(
+            filename,
+            mode=mode,
+            maxBytes=maxBytes,
+            backupCount=backupCount,
+            encoding=encoding,
+            delay=delay,
+            errors=errors,
+        )
+        self._retry_base_s = max(0.01, float(rollover_retry_base_s))
+        self._retry_max_s = max(self._retry_base_s, float(rollover_retry_max_s))
+        self._transient_retry_s = max(0.0, float(transient_retry_s))
+        self._max_overflow_bytes = max_overflow_bytes
+        self._clock = clock or time.monotonic
+        self._rollover_locked = False
+        self._rollover_failures = 0
+        self._next_rollover_attempt = 0.0
+        self.dropped_records = 0
+
+    def _overflow_cap(self) -> int:
+        if self._max_overflow_bytes is not None:
+            return max(0, int(self._max_overflow_bytes))
+        if self.maxBytes <= 0:
+            return 0
+        return self.maxBytes * 2
+
+    def _current_file_size(self) -> int:
+        if self.stream is not None:
+            try:
+                self.stream.seek(0, 2)
+                return int(self.stream.tell())
+            except OSError:
+                pass
+        try:
+            return int(os.path.getsize(self.baseFilename))
+        except OSError:
+            return 0
+
+    def _reopen_append(self) -> None:
+        if self.stream is None:
+            try:
+                self.stream = self._open()
+            except OSError:
+                self.stream = None
+
+    def shouldRollover(self, record):
+        if self.maxBytes <= 0:
+            return 0
+        if self._rollover_locked:
+            return 1 if self._clock() >= self._next_rollover_attempt else 0
+        return super().shouldRollover(record)
 
     def doRollover(self):
         try:
             super().doRollover()
+            self._on_rollover_success()
+            return
         except (PermissionError, OSError):
-            # On Windows, if another handle momentarily holds the log file open,
-            # close stream, sleep briefly, and retry rollover.
             if self.stream:
                 try:
                     self.stream.close()
                 except Exception:
                     pass
                 self.stream = None
-            time.sleep(0.05)
-            try:
-                super().doRollover()
-            except (PermissionError, OSError):
-                # If still locked by an external process/tailer, continue appending
-                # without crashing or terminating the application.
-                if not self.stream:
-                    self.stream = self._open()
+            # Only perform a single brief transient retry on the very first lock encounter;
+            # while locked, subsequent retries happen without blocking once backoff elapses.
+            if self._rollover_failures == 0 and self._transient_retry_s > 0:
+                time.sleep(self._transient_retry_s)
+                try:
+                    super().doRollover()
+                    self._on_rollover_success()
+                    return
+                except (PermissionError, OSError):
+                    pass
+            self._rollover_failures += 1
+            delay = min(
+                self._retry_max_s,
+                self._retry_base_s * (2 ** (self._rollover_failures - 1)),
+            )
+            self._rollover_locked = True
+            self._next_rollover_attempt = self._clock() + delay
+            self._reopen_append()
+
+    def _on_rollover_success(self) -> None:
+        dropped = self.dropped_records
+        self._rollover_locked = False
+        self._rollover_failures = 0
+        self._next_rollover_attempt = 0.0
+        if dropped > 0 and self.stream is not None:
+            notice = f"[logger] dropped {dropped} record(s) while log file was locked{self.terminator}"
+            enc = self.encoding or "utf-8"
+            if self.maxBytes <= 0 or len(notice.encode(enc, errors="replace")) < self.maxBytes:
+                try:
+                    self.stream.write(notice)
+                    self.stream.flush()
+                except OSError:
+                    pass
+        self.dropped_records = 0
+
+    def emit(self, record):
+        try:
+            if self.shouldRollover(record):
+                self.doRollover()
+            if self._rollover_locked and self.maxBytes > 0:
+                cap = self._overflow_cap()
+                if cap > 0:
+                    msg = self.format(record) + self.terminator
+                    rec_len = len(msg.encode(self.encoding or "utf-8", errors="replace"))
+                    if self._current_file_size() + rec_len > cap:
+                        self.dropped_records += 1
+                        return
+            logging.FileHandler.emit(self, record)
+        except Exception:
+            self.handleError(record)
 
 
 _handlers_lock = threading.Lock()
