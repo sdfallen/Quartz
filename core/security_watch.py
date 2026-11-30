@@ -352,15 +352,31 @@ class SecurityWatch:
         newest = max(r["record"] for r in rows)
         first = "defender" not in self._seen
         self._seen["defender"] = set()
-        self._defender_record = max(self._defender_record, newest)
         if first:
+            self._defender_record = max(self._defender_record, newest)
             return  # baseline: old detections are history
+        delivered_records = self.__dict__.setdefault("_defender_delivered", set())
+        all_contiguous_ok = True
         for row in sorted(rows, key=lambda r: r["record"]):
+            rec = int(row["record"])
+            if rec in delivered_records:
+                if all_contiguous_ok:
+                    self._defender_record = max(self._defender_record, rec)
+                continue
             what = {1116: "tehdit buldu", 1117: "tehdide müdahale etti", 1015: "şüpheli davranış gördü"}.get(row["event"], "uyarı verdi")
+            self._last_emit_ok = False
             self._alert("high", "defender", f"Windows Defender {what}",
                         f"{row['threat'] or 'Bilinmeyen tehdit'} — {row['path'] or 'yol yok'}"
                         + (f" (eylem: {row['action']})" if row.get("action") else ""), dict(row), ["ignore"],
                         classify(Signals("defender")))
+            if self._last_emit_ok:
+                delivered_records.add(rec)
+                if len(delivered_records) > 500:
+                    delivered_records.difference_update(sorted(delivered_records)[:-500])
+                if all_contiguous_ok:
+                    self._defender_record = max(self._defender_record, rec)
+            else:
+                all_contiguous_ok = False
 
 
     _own_hashes = None
@@ -449,11 +465,14 @@ class SecurityWatch:
                 else:
                     self._recent.append(now)
         public = self.public(alert)
+        emitted = not say
         if say:
             try:
                 self.emit(public)
+                emitted = True
             except Exception:
-                pass
+                emitted = False
+        self._last_emit_ok = emitted
         if severity == "medium" and identity:
             self._save_state()
         return public
