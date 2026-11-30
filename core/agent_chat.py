@@ -415,11 +415,12 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
                     return self.store.select(item["id"])
             return self.new_conversation(project_id=project["id"])
 
-    def close(self):
+    def close(self, *, job_join_timeout: float = 3.0):
         with self._lock:
             self._closed = True
             self._plan_generation = self.__dict__.get("_plan_generation", 0) + 1
-        for job in list(self.__dict__.get("_long_jobs", {}).values()):
+            jobs = list(self.__dict__.get("_long_jobs", {}).values())
+        for job in jobs:
             job.halt()  # resumable after restart; Stop is the user's only final word
         self.free_stop()  # Fides FS2: no free round writes after closing
         session = self.__dict__.get("_desktop_session")
@@ -430,14 +431,30 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
                 pass
         try:
             result = self.cancel_active()
+            # Wait for long-job threads outside self._lock so close receipt reflects true liveness (D2).
+            deadline = time.time() + max(0.0, float(job_join_timeout))
+            for job in jobs:
+                t = getattr(job, "thread", None)
+                if t is not None and t.is_alive():
+                    remaining = max(0.0, deadline - time.time())
+                    if remaining > 0:
+                        t.join(timeout=remaining)
         finally:
             self.previews.stop_all()
             if getattr(self, "security", None) is not None:
                 self.security.stop()
             self._diagnostics.close()
             self._environment_health.close()
-        return {"status": result["stop_receipt"]["status"],
-                "components": {"chat": result["stop_receipt"]}}
+        alive_jobs = [job.ledger.data["id"] for job in jobs if getattr(job, "thread", None) is not None and job.thread.is_alive()]
+        chat_status = result["stop_receipt"]["status"]
+        overall = "pending" if alive_jobs or chat_status != "confirmed" else "confirmed"
+        return {
+            "status": overall,
+            "components": {
+                "chat": result["stop_receipt"],
+                "long_jobs": {"status": "pending" if alive_jobs else "confirmed", "alive_jobs": alive_jobs},
+            },
+        }
 
     def _queue_instruction(self, text, agent, conversation_id, write, full_access):
         """Called with the ownership lock. Queue text, never a second executor."""

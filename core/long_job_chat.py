@@ -115,7 +115,10 @@ class LongJobChatMixin:
         if action == "open_page":
             return self._job_open_page(job_id)
         with self._lock:
+            if self.__dict__.get("_closed") and action != "stop":
+                raise JobError("SpeS kapanıyor; yeni iş başlatılamaz.")
             job = self._jobs().get(str(job_id or ""))
+            crash_paused = False
             if job is None:
                 # Live 15 Nov: a job paused before a restart is on disk only; "Devam" must find it.
                 ledger = next((l for l in JobLedger.all() if l.data["id"] == str(job_id or "")), None)
@@ -128,7 +131,8 @@ class LongJobChatMixin:
                         raise JobError("Bu işin süresi dolmuş; yeni bir iş başlatabilirsin.")
                 job = self._make_job(ledger)
                 if action == "resume":
-                    job.recover_after_crash()
+                    if job.recover_after_crash() == "pause":
+                        crash_paused = True
                 self._jobs()[ledger.data["id"]] = job
             else:
                 if action == "resume":
@@ -144,16 +148,25 @@ class LongJobChatMixin:
             if action == "pause":
                 job.pause()
             elif action == "resume":
-                job.resume()
-                if job.thread is None or not job.thread.is_alive():
-                    job.thread = None
-                    job.start()
+                if not crash_paused:
+                    job.resume()
+                    if job.thread is None or not job.thread.is_alive():
+                        job.thread = None
+                        job.start()
             elif action == "stop":
                 job.stop()
                 turn = self._active_turn
                 owned = turn and turn.get("long_job") == job.ledger.data["id"] and turn.get("status") == "running"
             else:
                 raise JobError("Geçersiz iş eylemi.")
+        if crash_paused:
+            self._job_note(
+                job.ledger,
+                "Bu adım üst üste 3 kez yarıda kaldı; iş güvenlik için duraklatıldı. "
+                "Sorunu inceledikten sonra tekrar Devam'a basarak sürdürebilirsin.",
+                urgent=True,
+            )
+            return {**job.ledger.public(), "crash_paused": True}
         if action == "stop" and owned:
             self.cancel_active()
         return job.ledger.public()
