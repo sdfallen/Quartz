@@ -324,6 +324,7 @@ class AgentChatService(FreeChatMixin, TeamTurnMixin, SkillTurnMixin, LongJobChat
                 "repair_plan": self.repair_plan_entry.summary(conv.get('id')),
                 "environment_health": health,
                 "security_banner": self._security_banner(conv.get("id") if conv else None),
+                "resume_card": self.resume_card_snapshot(),
                 "notion_tools": self._notion_tools_payload(conv.get("id") if conv else None),
                 "active_conversation": conv,
                 "preferences": self.store.preferences(),

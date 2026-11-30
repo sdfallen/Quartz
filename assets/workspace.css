@@ -1110,3 +1110,12 @@ body.free-chat .crew-core, body.free-chat .core-beam { display: none !important;
   .prompt-chip.face-card, .face-free-btn { transition: none; }
   .prompt-chip.face-card:hover, .face-free-btn:hover { transform: none; }
 }
+
+/* Faz 3: "Kaldığım yerden devam et" card (30 Nov 2026) */
+.resume-card { display: flex; flex-direction: column; gap: 6px; }
+.resume-card-head { flex-wrap: wrap; gap: 8px; }
+.resume-card-scope { font-size: var(--text-xs); color: var(--text-3); overflow-wrap: anywhere; }
+.resume-card-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.resume-card-goal { font-size: var(--text-sm); color: var(--text); overflow-wrap: anywhere; }
+.resume-card-meta, .resume-card-note { font-size: var(--text-xs); color: var(--text-2); overflow-wrap: anywhere; }
+.resume-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }

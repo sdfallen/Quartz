@@ -114,33 +114,124 @@ class LongJobChatMixin:
             return self._job_open_folder(job_id)
         if action == "open_page":
             return self._job_open_page(job_id)
-        job = self._jobs().get(str(job_id or ""))
-        if job is None:
-            # Live 15 Nov: a job paused before a restart is on disk only; "Devam" must find it.
-            ledger = next((l for l in JobLedger.all() if l.data["id"] == str(job_id or "")), None)
-            if ledger is None or ledger.data.get("stopped") or ledger.data["status"] in {"done", "expired", "failed"}:
-                raise JobError("Bu iş bulunamadı ya da bitmiş.")
-            job = self._make_job(ledger)
-            if action == "resume":
-                job.recover_after_crash()
-            self._jobs()[ledger.data["id"]] = job
-        if action == "pause":
-            job.pause()
-        elif action == "resume":
-            job.resume()
-            if job.thread is None or not job.thread.is_alive():
-                job.thread = None
-                job.start()
-        elif action == "stop":
-            job.stop()
-            with self._lock:
+        with self._lock:
+            job = self._jobs().get(str(job_id or ""))
+            if job is None:
+                # Live 15 Nov: a job paused before a restart is on disk only; "Devam" must find it.
+                ledger = next((l for l in JobLedger.all() if l.data["id"] == str(job_id or "")), None)
+                if ledger is None or ledger.data.get("stopped") or ledger.data["status"] in {"done", "expired", "failed"}:
+                    raise JobError("Bu iş bulunamadı ya da bitmiş.")
+                if action == "resume":
+                    if ledger.data["status"] == "needs_user":
+                        raise JobError("Bu iş devam etmeden önce senin kararını bekliyor; sohbeti aç.")
+                    if time.time() >= float(ledger.data.get("deadline") or 0):
+                        raise JobError("Bu işin süresi dolmuş; yeni bir iş başlatabilirsin.")
+                job = self._make_job(ledger)
+                if action == "resume":
+                    job.recover_after_crash()
+                self._jobs()[ledger.data["id"]] = job
+            else:
+                if action == "resume":
+                    d = job.ledger.data
+                    if d.get("stopped") or d.get("status") in {"done", "expired", "failed"}:
+                        raise JobError("Bu iş bulunamadı ya da bitmiş.")
+                    if d.get("status") == "needs_user":
+                        raise JobError("Bu iş devam etmeden önce senin kararını bekliyor; sohbeti aç.")
+                    if time.time() >= float(d.get("deadline") or 0):
+                        raise JobError("Bu işin süresi dolmuş; yeni bir iş başlatabilirsin.")
+                    if job.thread is not None and job.thread.is_alive() and d.get("status") == "running":
+                        return job.ledger.public()
+            if action == "pause":
+                job.pause()
+            elif action == "resume":
+                job.resume()
+                if job.thread is None or not job.thread.is_alive():
+                    job.thread = None
+                    job.start()
+            elif action == "stop":
+                job.stop()
                 turn = self._active_turn
                 owned = turn and turn.get("long_job") == job.ledger.data["id"] and turn.get("status") == "running"
-            if owned:
-                self.cancel_active()
-        else:
-            raise JobError("Geçersiz iş eylemi.")
+            else:
+                raise JobError("Geçersiz iş eylemi.")
+        if action == "stop" and owned:
+            self.cancel_active()
         return job.ledger.public()
+
+    def resume_card_snapshot(self, now=None) -> dict | None:
+        """Read-only summary of the newest unfinished job for the 'Kaldığım yerden devam et' card (Faz 3)."""
+        from core.local_preview import PreviewError, best_preview_file, resolve_inside
+
+        now = time.time() if now is None else float(now)
+        candidates = []
+        for ledger in JobLedger.all():
+            d = ledger.data
+            if d.get("stopped"):
+                continue
+            status = str(d.get("status") or "")
+            if status not in {"paused", "running", "waiting_limit", "needs_user"}:
+                continue
+            deadline = float(d.get("deadline") or 0)
+            if deadline and now >= deadline:
+                continue
+            candidates.append(d)
+        if not candidates:
+            return None
+        d = max(candidates, key=lambda item: float(item.get("created_at") or 0))
+        milestones = list(d.get("milestones") or [])
+        done_steps = [m for m in milestones if m.get("status") == "done"]
+        next_step_raw = next((m for m in milestones if m.get("status") in {"pending", "running"}), None)
+        last_verified = None
+        if done_steps:
+            last = done_steps[-1]
+            last_verified = {"id": last.get("id"), "title": last.get("title"), "commit": last.get("commit")}
+        next_step = None
+        if next_step_raw:
+            next_step = {"id": next_step_raw.get("id"), "title": next_step_raw.get("title")}
+
+        # Artifact is strictly limited to verified outputs of THIS job's completed milestones (never unrelated files).
+        artifact = None
+        project_path = str(d.get("project_path") or "")
+        if project_path and Path(project_path).is_dir():
+            valid_outputs = []
+            for m in done_steps:
+                for rel in m.get("files") or ():
+                    rel_norm = str(rel).replace("\\", "/")
+                    try:
+                        resolved = resolve_inside(project_path, rel_norm)
+                    except (PreviewError, OSError):
+                        continue
+                    if resolved.is_file() and rel_norm not in valid_outputs:
+                        valid_outputs.append(rel_norm)
+            artifact = best_preview_file(valid_outputs)
+
+        cid = str(d.get("conversation_id") or "")
+        conv_title = ""
+        if cid and hasattr(self, "store"):
+            try:
+                conv = self.store.get(cid)
+                conv_title = str((conv or {}).get("title") or "")
+            except Exception:
+                conv_title = ""
+        status = str(d.get("status") or "")
+        can_resume = status in {"paused", "waiting_limit"} and next_step is not None
+        return {
+            "job_id": str(d.get("id") or ""),
+            "conversation_id": cid,
+            "conversation_title": conv_title or "Workspace sohbeti",
+            "project_name": Path(project_path).name if project_path else "",
+            "goal": str(d.get("goal") or "")[:200],
+            "kind": str(d.get("kind") or "code"),
+            "status": status,
+            "done_count": len(done_steps),
+            "total_count": len(milestones),
+            "last_verified_step": last_verified,
+            "next_step": next_step,
+            "artifact": artifact,
+            "can_resume": can_resume,
+            "next_safe_action": "resume" if can_resume else "open_chat",
+            "next_safe_label": "Kaldığı yerden devam et" if can_resume else "Sohbeti aç",
+        }
 
     def job_list(self) -> list:
         known = {job_id: job.ledger.public() for job_id, job in self._jobs().items()}

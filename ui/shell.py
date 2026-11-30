@@ -307,6 +307,23 @@ SHELL_MARKUP = r"""
                 <button type="button" class="env-health-btn" id="securityBannerOpen">Eos · Güvenlik'i aç</button>
               </div>
             </section>
+            <section class="env-health resume-card space-work-only" id="resumeCard" aria-label="Kaldığım yerden devam et" hidden>
+              <div class="env-health-head resume-card-head">
+                <span class="msg-badge" data-tone="info"><i class="msg-badge-icon" aria-hidden="true"></i><span>Kaldığım yerden devam et</span></span>
+                <span class="resume-card-scope" id="resumeCardScope"></span>
+              </div>
+              <div class="resume-card-body">
+                <strong class="resume-card-goal" id="resumeCardGoal"></strong>
+                <div class="resume-card-meta" id="resumeCardMeta"></div>
+                <div class="resume-card-note" id="resumeCardNote" hidden></div>
+              </div>
+              <div class="resume-card-actions">
+                <button type="button" class="env-health-btn" id="resumeCardPrimary">Kaldığı yerden devam et</button>
+                <button type="button" class="env-health-btn" id="resumeCardOpenChat">Sohbeti aç</button>
+                <button type="button" class="env-health-btn" id="resumeCardOpenFolder">Klasörü aç</button>
+                <button type="button" class="env-health-btn" id="resumeCardDismiss">Gizle</button>
+              </div>
+            </section>
             <section class="env-health" id="envHealth" data-status="ok" aria-label="Ortam sağlık kontrolü" hidden>
               <div class="env-health-head">
                 <span class="msg-badge" id="envHealthBadge" data-tone="warn"><i class="msg-badge-icon" aria-hidden="true"></i><span id="envHealthTitle" role="status">Ortamda uyarı var</span></span>
