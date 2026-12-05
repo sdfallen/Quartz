@@ -1,6 +1,6 @@
-# Başka bir bilgisayarda Quartz geliştirmesine devam etme
+# Başka bir bilgisayarda SpeS geliştirmesine devam etme
 
-Kaynak aktarımı: 31 Ekim 2026. Public kaynak deposu: `https://github.com/sdfallen/Quartz`.
+Kaynak aktarımı: 31 Ekim 2026. Public kaynak deposu: `https://github.com/sdfallen/SpeS`.
 Ana dal `main` güncel geliştirme kaynağıdır. Hazır kurulum dosyaları, kişisel
 hesaplar, `.env`, sohbet geçmişleri ve test kayıtları bu kaynak aktarımına dahil değildir.
 
@@ -12,8 +12,8 @@ REA 6.8.0 için Node engine sınırları kaynakta `ReaAdapter.node_supported` il
 kontrol edilir; bu çalışma özel Node 26.13.0 ile doğrulanmıştır.
 
 ```powershell
-git clone https://github.com/sdfallen/Quartz.git Quartz
-cd Quartz
+git clone https://github.com/sdfallen/SpeS.git SpeS
+cd SpeS
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -B scripts/check_gui_javascript.py
@@ -29,7 +29,7 @@ testleri SKIPPED olabilir. Bu atlamalar başarı olarak yorumlanmamalıdır.
 ## 2. Yeni bilgisayarın hesapları
 
 Codex Desktop ve Antigravity Desktop/IDE kurmayın; bu proje bunları gerektirmez.
-İlk açılışta **Hesabımla bağlan** akışını kullanın. Quartz eksik CLI'yi hazırlayabilir;
+İlk açılışta **Hesabımla bağlan** akışını kullanın. SpeS eksik CLI'yi hazırlayabilir;
 ChatGPT/Google girişini resmî pencerede siz tamamlayın. Tek sağlayıcıyla başlanabilir.
 API anahtarı ayrı, isteğe bağlı ve kendi API kotasına tabi yoldur.
 

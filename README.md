@@ -2,15 +2,14 @@
 
 # SpeS Workspace
 
-[![SpeS source checks](https://github.com/sdfallen/Quartz/actions/workflows/tests.yml/badge.svg)](https://github.com/sdfallen/Quartz/actions/workflows/tests.yml)
+[![SpeS source checks](https://github.com/sdfallen/SpeS/actions/workflows/tests.yml/badge.svg)](https://github.com/sdfallen/SpeS/actions/workflows/tests.yml)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-4b8bbe)](#gereksinimler)
 [![Python](https://img.shields.io/badge/Python-3.13-3776ab)](#geli%C5%9Ftirici-kurulumu)
 [![License](https://img.shields.io/badge/license-source--available-lightgrey)](#lisans)
 
 **SpeS**, Claude Code, Codex ve Antigravity CLI ajanlarını tek bir Windows
 masaüstü uygulamasında, tek bir sohbetten birlikte çalıştıran yerel bir
-geliştirme asistanıdır. Adı Latince *spes* (umut) kelimesinden gelir; eski adı
-**Quartz**'tı. Sakin, odaklı bir çalışma masası olarak tasarlanmıştır: tek ana
+geliştirme asistanıdır. Adı Latince *spes* (umut) kelimesinden gelir. Sakin, odaklı bir çalışma masası olarak tasarlanmıştır: tek ana
 sohbet, ekip şeridi ve sağda sekmeli bir iş paneli.
 
 > **Geliştirme önizlemesi:** Bu depo kaynak geliştirme içindir. Hazır bir
@@ -56,7 +55,7 @@ Kullanıcıya görünen her yer (pencere başlığı, logo, arayüz, ajan adlar�
 kurulum etiketleri) SpeS'tir. Kayıtlı veriyi kaybetmemek için bazı teknik adlar
 bilerek korunmuştur: `Quartz.exe` ve `dist/Quartz` paket yolu,
 `%LOCALAPPDATA%\Quartz` veri klasörü, `quartz_*.json` veri dosyaları, `QUARTZ_*`
-ortam değişkenleri ve bu GitHub deposunun adı. Bunlar ayrı, geri alınabilir bir
+ortam değişkenleri. Bunlar ayrı, geri alınabilir bir
 taşıma adımıyla değiştirilecektir.
 
 ## Güvenlik modeli
@@ -88,8 +87,8 @@ tamamlar. API anahtarı yolu isteğe bağlıdır ve sağlayıcının ayrı API k
 ## Geliştirici kurulumu
 
 ```powershell
-git clone https://github.com/sdfallen/Quartz.git
-cd Quartz
+git clone https://github.com/sdfallen/SpeS.git
+cd SpeS
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt

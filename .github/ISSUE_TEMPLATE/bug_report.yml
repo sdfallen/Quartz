@@ -1,5 +1,5 @@
 name: Hata bildirimi
-description: Tekrar üretilebilir bir Quartz hatasını bildirin
+description: Tekrar üretilebilir bir SpeS hatasını bildirin
 title: "[Bug]: "
 labels: [bug]
 body:

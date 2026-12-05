@@ -1,4 +1,4 @@
-name: Quartz source checks
+name: SpeS source checks
 
 on:
   push:
