@@ -20,8 +20,6 @@ collaboration worker'dır. Model/izin ayarı değiştirilmedi.
 - Yaklaşık109.8 saniyede Gemini aşamasına geçildi;119.9 saniyede iş failed oldu.
 - Host'un son Codex synthesis aşaması başlamadı; toplam iki gerçek run var.
 
-Ham kanıt: `labs/warband-review-20261020/agent-center-live-result.json`.
-
 ## Kabul ölçümleri
 
 İlk Codex analizinin yalnız parley_contract.py okuması istendi. Gemini'nin
@@ -42,8 +40,7 @@ raporu tekrarlamak bağımsız inceleme kabulü sayılmayacaktı.
 
 Antigravity stdout/stderr: `RESOURCE_EXHAUSTED (HTTP429): Individual quota
 reached`. Çağrı anında yaklaşık150h13m reset süresi bildirildi. Bu tarihsel
-çağrı cevabıdır; canlı hesap sayacı veya bütün modellerin kotası sayılmamalı.
-Bu bir dosya izni reddi veya Warband hatası değildir. İzin yükseltme, ücretli
+çağrı cevabıdır; canlı hesap sayacı veya bütün modellerin kotası sayılmamalı. İzin yükseltme, ücretli
 yükseltme, reset tüketimi, başka sağlayıcıya geçiş veya tekrar429 döngüsü yok.
 
 Runtime kayıtlarında model/effort null. Bu Agent Center yolu ana sohbetin
@@ -72,9 +69,8 @@ Bu oturum test/teşhistir; production kaynak patch'i yapılmadı.
 - 18 seçili orijinal dosya fark0;18 test-kopyası dosya fark0.
 - 9 save hash fark0.
 - Shared config son okuma: battle_size=3.9167; yeni lease yok.
-- Warband süreç sayısı0; oyun başlatılmadı, Quartz kapatılmadı.
 - Dispatch test projesini açıkça belirtti; global proje/sohbet seçimini değiştiren
-API çağrısı yapılmadı. Önceki UM yedeği ve ASTER registration block korundu.
+API çağrısı yapılmadı.
 
 Son runtime denetimi: aktif test run0,writer lock=false. Codex Squad task'ı
 completed; başarısız Antigravity task'ı mevcut otomatik raporlayıcı tarafından

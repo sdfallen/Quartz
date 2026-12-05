@@ -16,7 +16,7 @@ Referans manifesti yayıncı kimlik doğrulaması değildir. Kullanıcı sağlam
 
 Yazmadan önce özel `Quartz/repair-backups/<plan-id>` klasörüne orijinaller ve makbuz kaydedilir. Her dosya geçici dosya + `os.replace` ile değiştirilir, sonra hash kontrol edilir. İşlem sırasında hata olursa yalnız bu işlemin yazdığı ve hâlâ beklenen içeriğe sahip dosyalar geri alınır. Başka yazıcının değişikliklerinin üstüne gidilmez. Böyle bir çakışmada `recovery_required` döner ve yedek korunur. İşlem ortasında işletim sistemi çökmesi için otomatik yeniden başlatma kurtarma servisi yoktur; makbuz ve orijinaller elle kurtarma için kalır. Görsel onarım sonucu bir sonraki uygulama açılışında ayrıca kontrol edilmelidir.
 
-Dış uygulama hedefi yalnız GUI dosya seçicisinden gelir. Eski `diagnostics_start` IPC sözleşmesi dış hedef/komut kabul etmez. Dış uygulama servisi GUI sürecindedir; kapanışta iptal edilir. Komşu dosya, günlük, kullanıcı hesabı taraması veya hedef EXE çalıştırma yapılmaz. Bağlantılı yollar ve korunan Warband/Aster proje yolları reddedilir. Hedef sınırı 512 MiB; süre sınırı 180 saniyedir. REA adaptörü halen doğrulanmış PyInstaller özet şemasını kabul eder. Diğer formatlarda PE başlığı okunabilse de REA kapsamı UNKNOWN/NOT_TESTED kalabilir; buna hatasız uygulama denmez.
+Dış uygulama hedefi yalnız GUI dosya seçicisinden gelir. Eski `diagnostics_start` IPC sözleşmesi dış hedef/komut kabul etmez. Dış uygulama servisi GUI sürecindedir; kapanışta iptal edilir. Komşu dosya, günlük, kullanıcı hesabı taraması veya hedef EXE çalıştırma yapılmaz. Hedef sınırı 512 MiB; süre sınırı 180 saniyedir. REA adaptörü halen doğrulanmış PyInstaller özet şemasını kabul eder. Diğer formatlarda PE başlığı okunabilse de REA kapsamı UNKNOWN/NOT_TESTED kalabilir; buna hatasız uygulama denmez.
 
 ## Kabul ayrımı
 
@@ -39,7 +39,7 @@ Dış uygulama hedefi yalnız GUI dosya seçicisinden gelir. Eski `diagnostics_s
 | Dış uygulama | PARTIAL | Gerçek Windows Not Defteri EXE: 200704 bayt, x64 PE, 7 bölüm; dosya değişmedi. Native PE için REA özet şeması henüz desteklenmediği için UNKNOWN. |
 | Paketli uygulama açılışı | VERIFIED, UIA | Yeni adayın ana sohbeti, teşhis düğmesi, Q ve seçiciler göründü |
 | Paketli sohbetten gönderim / onarım onayı / dosya seçimi | BLOCKED / NOT TESTED | İki ekran yakalama zaman aşımı; tıklamada `coordinate input geometry is unavailable`. Kör girdi gönderilmedi. |
-| Kullanıcı verileri | PASS, ölçülen aralıkta | Bu oturum sırasında alınan hash snapshot'ından son kontrole 9 dosyada diff0. ASTER üzerinde işlem yapılmadı. |
+| Kullanıcı verileri | PASS, ölçülen aralıkta | Bu oturum sırasında alınan hash snapshot'ından son kontrole 9 dosyada diff0. |
 
 İlk dış uygulama denemesinde REA sürüm kontrolü tamamlanmadı. Ayrı sürüm kontrolünde 6.8.0 doğrulandı; ikinci denemede REA exit0 döndü fakat PE şema kapsamı doğrulanamadı. İlk başarısız kayıt silinmedi, kalıcı nedenin çözüldüğü iddia edilmedi.
 

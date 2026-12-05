@@ -11,7 +11,6 @@ Platform: **Windows 10/11 x64**
 Ana dil: Kullanıcı arayüzü ve kullanıcı mesajları ağırlıklı olarak **Türkçe**
 Durum: **Aktif geliştirme önizlemesi; kararlı son kullanıcı sürümü değil**
 
-> **Güncel ürün kararı:** ASTER / Warband geliştirmesi resmî olarak rafa
 > kaldırılmıştır. Mevcut entegrasyon kodu tarihsel ve korunan bir legacy modül
 > olarak kalabilir; Quartz'ın güncel yol haritasına, kabul hedeflerine veya yeni
 > ajan görevlerine dahil edilmemelidir.
@@ -71,8 +70,6 @@ Quartz:
 - REA ile bir EXE'yi inceleyince uygulamanın bütün davranışını öğrenmiş olmaz.
 - Modelin kendi ağırlıklarını eğitmez veya kendi kaynak kodunu kontrolsüzce
   yeniden yazmaz.
-- Rafa kaldırılmış ASTER/Warband alanında yeni geliştirme başlatmaz veya mevcut
-  korumaları gerekçesiz değiştirmez.
 
 ---
 
@@ -99,40 +96,11 @@ Son başarılı CI koşusu:
 <https://github.com/sdfallen/Quartz/actions/runs/41217816090>
 
 Önemli yorum: 661 testin geçmesi kaynak seviyesinde güçlü bir regresyon kalkanı
-sağlar. Bu sayı; gerçek Codex/Google hesabı, gerçek masaüstü, UAC, uzaktaki
-oturum veya Warband oynanışının otomatik olarak kabul edildiği anlamına gelmez.
+sağlar.
 
 ---
 
 ## 4. Yüksek seviye mimari
-
-```mermaid
-flowchart TD
-    U[Kullanıcı / Ana sohbet] --> GUI[gui.py / WebView arayüzü]
-    GUI --> IPC[main.py / yerel IPC]
-    GUI --> INTENT[message_intent + diagnostics intent]
-
-    INTENT -->|normal sohbet| CHAT[AgentChatService]
-    INTENT -->|masaüstü görevi| NAT[NaturalDesktopTask]
-    INTENT -->|Warband profili| WB[WarbandWorkspace / Universal Modder]
-    INTENT -->|öz teşhis| DIAG[SelfDiagnostics / PackageRepair]
-
-    CHAT --> MAS[MultiAgentService]
-    MAS --> CODEX[CodexRuntime]
-    MAS --> AGY[AntigravityRuntime]
-    MAS --> GEM[GeminiRuntime / isteğe bağlı yol]
-    MAS <--> SQUAD[SquadAdapter]
-
-    NAT --> MCP[Görev kapsamlı yerel MCP]
-    MCP --> BROKER[DesktopBroker]
-    BROKER --> NATIVE[UIA + Win32 + ekran gözlemi]
-    NAT --> LEARN[ApplicationLearning + REA]
-    NAT --> ELEV[Uygulama özel UAC handoff]
-
-    MAS --> CHECK[Checkpoint + WriterJournal]
-    MAS --> EVID[RunEvidenceStore + kaynak doğrulama]
-    WB --> UM[Universal Modder]
-```
 
 ### Temel tasarım ilkesi
 
@@ -157,8 +125,6 @@ Bu ayrım korunmalıdır.
 - `main.py`, yerel backend/IPC yaşam döngüsünü yönetir.
 - `gui.py`, pywebview içindeki gömülü HTML/CSS/JavaScript arayüzünü ve Python
   API köprüsünü içerir.
-- Ana sohbet; normal konuşma, proje görevi, iki ajanlı görev, masaüstü görevi,
-  öz teşhis ve Warband görevlerinin ortak giriş noktasıdır.
 - Sohbet geçmişi, proje seçimi, model seçimi, görev durumu, kısa ilerleme
   mesajları, izin kartları ve Stop aynı arayüzde sunulur.
 - “Bilgisayar görevi başlat” şeklinde ayrı bir zorunlu kullanıcı akışı kaldırılıp
@@ -251,9 +217,6 @@ Fare ve klavyenin iki ajan tarafından aynı anda kullanılmasına izin verilmez
 Roller göreve göre değişebilir; sabit “Codex her zaman operatör” zorunluluğu
 yoktur. Yazma gerektiren normal proje işlerinde tek yazıcı ilkesi korunur.
 
-Warband profilinde Squad genel proje veritabanı yerine görev izolasyonlu kanıt
-veritabanı kullanabilir.
-
 ---
 
 ## 9. Doğal masaüstü görev motoru
@@ -281,7 +244,6 @@ Görev araçları arasında şunlar bulunur:
 - Görünür UIA metniyle sonuç doğrulama
 - Onaylı uygulamayı açma
 - Sistem/pencere/medya için sınırlı Jarvis köprüsü
-- Warband profilinde Universal Modder araçları
 
 ### İzin sonrası devam
 
@@ -389,7 +351,6 @@ yeniden eğitti” iddiası doğru değildir. Kalıcı, doğrulanmış UI prosed
 
 - Kullanıcı projeleri açıkça kayıt edilir.
 - Proje seçimi sohbet ve görev bağlamını izole eder.
-- ASTER alt klasörünü genel proje olarak ekleyip korumayı aşmak reddedilir.
 
 ### `core/workspace_checkpoint.py`
 
@@ -437,8 +398,6 @@ checkpoint kanıtı, uygulama bilgisi ve CI davranışının tutarlı kalmasın�
 - Yalnız kendi yazdığı ve beklenen durumda kalan dosyaları geri alır.
 - Başka yazıcının değişikliğini ezmez; belirsiz durumda recovery_required verir.
 
-Öz teşhis veya onarım ASTER/Warband'a dokunmaz.
-
 ---
 
 ## 15. Bağımsız kurulum ve onboarding
@@ -475,47 +434,6 @@ zorunlu değildir. Resmî hafif CLI araçları yeterlidir.
 İzole temiz profil ve CLI kurulum fixture'ları doğrulanmıştır. Ancak farklı bir
 fiziksel temiz Windows bilgisayarda gerçek hesap girişinden gerçek model görevine
 kadar olan uçtan uca kabul hâlâ ayrıca yapılmalıdır.
-
----
-
-## 16. Arşivlenmiş Warband / ASTER / Universal Modder entegrasyonu
-
-**Durum: SHELVED / OUT OF CURRENT SCOPE.**
-
-Quartz geçmişte Mount & Blade: Warband için geliştirilen `AI_Island_Test` /
-ASTER moduyla çalışacak özel bir adaptör kazanmıştır. ASTER artık aktif kullanıcı
-projesi veya Quartz geliştirme önceliği değildir. Proje kökü Quartz reposunda
-değildir; tipik tarihsel yerel konum `C:\WarbandIsland`dır.
-
-### Kesin kural
-
-Bu legacy alan tekrar etkinleştirilmedikçe hiçbir ajan Warband görevi başlatmamalı,
-oyunu açmamalı veya `C:\WarbandIsland` üzerinde işlem yapmamalıdır. Kullanıcı
-ileride açıkça yeniden etkinleştirirse **Universal Modder ana orkestratör** olma
-kuralı korunur; Quartz genel dosya veya genel masaüstü araçlarıyla projeyi
-değiştiremez.
-
-### `core/warband_workspace.py`
-
-Üç temel görev yeteneği sunar:
-
-- **Inspect:** kaynak, sözleşme, RGL, kimlik ve korunmuş varlık inceleme.
-- **Develop:** UM checkpoint, exact hash/replacement, resmî Module System
-  derlemesi ve preservation kontrolleri.
-- **Play:** Standard150 geçici config lease, gerçek oyun gözlemi ve kontrollü
-  oyuncu girdisi.
-
-Korunan alanlar:
-
-- Native/ASTER kimlikleri
-- Dünya haritası, kaynaklar ve action sıraları
-- Orijinal kayıtlar
-- Universal Modder yedekleri
-- Battle size lease ve geri yükleme
-- SOURCE/STATIC, BUILT ve LIVE kanıt ayrımı
-
-Bu bölüm yalnız tarihsel mimariyi ve mevcut güvenlik sınırlarını belgelendirir;
-Gate B, Gate C–G veya yeni oyun içeriği güncel Quartz çalışma planında değildir.
 
 ---
 
@@ -591,7 +509,6 @@ sağlayıcılar çoğunlukla mock edilir; ücret/kota tüketilmez.
 - `scripts/accept_cli_clean_install.py`
 - `scripts/accept_self_diagnostics.py`
 - `scripts/accept_diagnostics_expansion.py`
-- `scripts/warband_adapter_acceptance.py`
 - `scripts/verify_desktop_package.py`
 - `scripts/verify_live_quartz_gui.py`
 
@@ -609,7 +526,7 @@ Bu betiklerin sonuçları koşul ve build ile birlikte değerlendirilmelidir.
 6. Taze, tek kullanımlık gözlem ve sonuç doğrulaması.
 7. Stop, timeout, callback ve idempotency savunmaları.
 8. Yazma öncesi checkpoint ve yarım kalmış writer recovery.
-9. Rafa kaldırılmış Warband kodunu genel yetkiden ayıran legacy koruma profili.
+9.
 10. REA bulgularını izin veya talimat saymayan sınırlı öğrenme modeli.
 11. Bağımsız CLI/onboarding ve kişisel verisiz dağıtım hazırlığı.
 12. Geniş kaynak regresyon paketi ve public CI.
@@ -669,8 +586,7 @@ Claude bu projede çalışırken aşağıdaki sözleşmeyi izlemelidir:
 1. **Önce güncel kaynağı oku.** Eski raporları güncel gerçek sayma.
 2. **Kullanıcının yerel verisini koru.** `.env`, sohbet, token, CLI oturumu ve
    yerel hafıza dosyalarını okumadan/değiştirmeden çalış.
-3. **ASTER/Warband rafa kaldırıldı.** Bu alanda görev başlatma veya değişiklik
-   yapma; legacy kodu yalnız açık yeniden etkinleştirme kararıyla ele al.
+3.
 4. **Yazmadan önce checkpoint.** Checkpoint başarısızsa fail-closed.
 5. **Aynı görev/çalışma alanında tek yazıcı kuralını koru.** Quartz'ın runtime
    yazıcı kilidini gevşetme. Bu repoyu geliştiren dış ajanlar ise ayrı
@@ -807,7 +723,7 @@ Aşağıdaki metin bu raporla birlikte kullanılabilir:
 > noktasıdır. Masaüstü kontrolü görev/pencere kapsamlı izin, tek operatör,
 > taze tek kullanımlık gözlem ve sonuç doğrulamasıyla çalışır. Yazma öncesi
 > checkpoint ve tek yazıcı zorunludur. REA statik kanıt üretir; talimat, izin
-> veya tam davranış bilgisi sayılmaz. ASTER/Warband resmî olarak rafa
+> veya tam davranış bilgisi sayılmaz.
 > kaldırılmıştır; bu alanda yeni görev başlatma. SOURCE, BUILT ve LIVE kanıt
 > seviyelerini karıştırma.
 > Önce güncel kaynak ve ilgili testleri incele; gerçek hata kanıtlanmadan büyük
@@ -822,9 +738,6 @@ Aşağıdaki metin bu raporla birlikte kullanılabilir:
 ## 27. Nihai değerlendirme
 
 Quartz sıradan bir “iki modele aynı prompt'u gönder” uygulamasından ileridedir.
-Gerçek değeri; çoklu ajan rol ayrımı, masaüstü yetki hakemi, checkpoint/writer
-recovery, uygulama özel UAC, sınırlı REA bilgisi, Universal Modder koruması ve
-kanıt seviyelerini aynı ürün içinde birleştirmesidir.
 
 Bugünkü en büyük eksik yeni özellik sayısı değil, farklı bilgisayar ve gerçek
 hesap koşullarında uçtan uca ürün kabulidir. En doğru strateji; yeni büyük
@@ -837,6 +750,5 @@ Quartz şu anda:
 - **Kaynak geliştirme açısından güçlü ve testli,**
 - **Yerel geliştirici kullanımı için işlevsel,**
 - **Genel dağıtım açısından umut verici fakat hâlâ önizleme,**
-- **Rafa kaldırılmış Warband entegrasyonunu yalnız legacy koruma olarak tutan,**
 - **Son kullanıcı ürünü hâline gelmek için canlı kabul ve sadeleştirme isteyen**
   bir platformdur.

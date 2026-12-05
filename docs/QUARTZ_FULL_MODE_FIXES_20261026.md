@@ -58,9 +58,7 @@ Başlangıç kaynak checkpoint'i:
 Paket ve eski MCP helper yedeği:
 `C:\Users\LENAVO\.codex\backups\quartz-full-fixes-package-20261026`
 
-Tam Yetki, otomatik onay, kayıtlı modeller, sohbetler, Q ikonu, Squad ve mevcut
-Universal Modder sınırı korunur. ASTER/Warband kaynakları ve korunan kayıtlar
-değiştirilmez. Registry, sürücü, Overlay, güvenlik ve güç planı işlemi yapılmaz.
+Registry, sürücü, Overlay, güvenlik ve güç planı işlemi yapılmaz.
 
 ## Teslim sonucu
 

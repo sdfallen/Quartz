@@ -10,8 +10,6 @@ Bir sonraki görevde kayıt yeni bir servis nesnesinden yeniden okunur, dosya ha
 
 Bu sürümde öğrenilen şey kanıtlı **statik dosya bilgisi**dir. REA'nın PE desteği kök dosya envanterini kapsar; uygulamanın tüm iç kodunu, web arayüzünü veya çalışma davranışını çözmüş sayılmaz. PyInstaller için önceki doğrulanmış özet desteği korunur. Bilinmeyen biçimler UNKNOWN kalır. Arayüz gezinme reçeteleri veya başarılı tıklama dizileri henüz kalıcı öğrenme kapsamına alınmadı. Model ağırlıkları veya Quartz kaynak kodu bu akışta değiştirilmez.
 
-Warband EXE'leri bu genel öğrenme yoluna alınmaz; ASTER/Universal Modder akışı korunur. Steam gibi başka uygulamalar, seçili proje Warband olsa dahi kendi onaylanmış EXE kimlikleriyle öğrenilebilir.
-
 ## Devam hatası
 
 Eski Steam görevi `4ac2794830074e69bbfc0614dfd49107` için kullanıcı gerçek onay düğmesine bastığını belirtti. Kayıtta ikinci başarılı grant/continuation bulunmaması, tıklamadığının kanıtı değildir. Eski koşunun tam canlı istisnası yakalanamadı.

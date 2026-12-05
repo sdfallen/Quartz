@@ -79,7 +79,7 @@ def main():
                "all_preserved_data_equal": all(digest(old / name) == value for name, value in preserved.items()),
                "source_user_data_before": baseline, "source_user_data_after": final,
                "helper_protocol": protocol, "native_input": "See docs/QUARTZ_ACCEPTANCE_AND_CHAT_STYLE_20261021.md and earlier desktop evidence; this receipt verifies packaging/data only, not GUI acceptance",
-               "warband_control": "Task-scoped Universal Modder adapter packaged; see docs/QUARTZ_WARBAND_WORKFLOW.md for actual acceptance scope", "gui_started": False}
+               "warband_control": "Task-scoped legacy adapter packaged; packaging does not establish live acceptance", "gui_started": False}
     (PACKAGE / "deployment-receipt.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
     print(json.dumps({key: receipt[key] for key in ("exe", "sha256", "old_distribution", "all_preserved_data_equal", "gui_started")}, indent=2))
 

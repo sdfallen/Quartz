@@ -10,7 +10,6 @@ yapacağı işleri tanımlar. Önce [Quartz Durum Raporu](QUARTZ_DURUM_RAPORU_20
   - Kendi dalında ve worktree'de çalış.
   - GitHub'a push yok.
   - Kullanıcı verisi commit edilmez.
-  - ASTER/Warband rafta, dokunulmaz.
 - **Kurulum:**
   - Paket derlemeden önce masaüstü yardımcısını derle: `python -B build.py` adımları ya da `core/desktop_mcp.py` için
     `PyInstaller --onefile --console --name QuartzDesktopMCP --distpath build/desktop-helper`.

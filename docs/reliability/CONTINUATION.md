@@ -17,7 +17,7 @@ Deployment receipt `quartz-orphan-package-20261025/deployment-receipt.json`
 backup dizininde. Gerçek ayrı host/worker process probe, Codex authored writer,
 iki CLI ve per-agent progress sonuçları raporda. Yeni GUI screenshot hâlâ
 BLOCKED: bind refresh + bir retry timeout. UIA açılışı var; kart/draft/input
-görevi live kabul edilmedi. ASTER ve güvenlik ayarlarına dokunulmadı.
+görevi live kabul edilmedi.
 Kendi test penceresi normal Alt+F4 ile kapatıldı; süreç/pencere kalmadı. Kök ve
 kurulu korunan kullanıcı JSON/.env hash'leri aynı. Yeni kod değişmedikçe bu
 paketi yeniden derleme veya eski süreç/CLI kanıtlarını sebepsiz tekrar etme.
@@ -40,7 +40,7 @@ ekran/uzak oturum koşulunu bildirdi; source bug/root cause diye genellenmedi.
 Kendi test süreci normal Alt+F4 ile kapandı, süreç/pencere yokluğu doğrulandı.
 Kaynak ve kurulu korunan kullanıcı JSON/.env dosyaları hash-eşit.
 Orphan runtime uzlaştırması/otomatik görev replay henüz yok; kesinti tespiti
-eski harici süreçlerin öldüğü anlamına gelmez. ASTER/Gate B kapsam dışı.
+eski harici süreçlerin öldüğü anlamına gelmez.
 
 ## İlk dilim — tarihsel
 
@@ -89,6 +89,5 @@ görsel erişim düzeldiğinde paketli ana sohbet kabulü; ardından bağımsız
 niyet corpus'u ve restart boyunca task/host-evidence journal. Bu dilim bütün
 uzun vadeli mimari dönüşümün tamamlandığı anlamına gelmez.
 
-ASTER, Warband, kayıtlar, Overlay, registry ve sürücüler bu görevde kapsam dışı.
 GitHub'a bu geliştirmeler otomatik push edilmedi. Antigravity dosyaları ayrı
 sahiplik alanında özgün teslim olarak korunuyor.

@@ -39,6 +39,6 @@ The harness accurately labels itself SOURCE/HOST-BRIDGE + real child process and
 
 - Current installed EXE matches approved candidate `955df5be…`.
 - Independent check: 36 non-log user files unchanged. No Quartz process remained at the observed check.
-- This review changes documentation only. No new build/deployment, user-file writes, ASTER access or public release.
+- This review changes documentation only.
 - No newly proven production bug requiring a patch was found in the two deliveries.
 - Remaining acceptance: genuine packaged main-chat send → real picker → inline consent/denial → same-job result → active-work Stop → clean new task. Source bridge success does not close it.

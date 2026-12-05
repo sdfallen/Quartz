@@ -39,8 +39,7 @@ WebView2 yoksa başlangıçtaki Microsoft runtime kurulum adımını tamamlayın
 
 Squad 0.7.6 yardımcısı `assets/bin/` altında lisansıyla bulunur. Yerel proje
 yollarını Quartz içinden bu bilgisayara göre ekleyin; raporlardaki `C:\Users\LENAVO`
-ve diğer eski yollar canlı yapılandırma talimatı değildir. ASTER varlıkları,
-Warband kurulumu ve Universal Modder bu repoda bulunmaz; ayrıca yetkili kurulum gerekir.
+ve diğer eski yollar canlı yapılandırma talimatı değildir.
 
 ## 3. REA'yı bu bilgisayarda hazırlama
 

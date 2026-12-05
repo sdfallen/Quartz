@@ -16,7 +16,7 @@ ilk düzeltmeleri birleşik pakete alındı. Kaynak/Windows testleri, CLI smoke
 ve paketli başlangıç UIA kontrolü yapıldı. P1 ortak görev/Stop sözleşmesi,
 servis sahipliği, kapanış kompozisyonu ve tam P4 uçtan uca kabul açık.
 Kaynak planını çalışan paket kabulü olarak kullanmayın. Notion araç ajanı
-durduruldu, ortak hafıza bağlantısı korunur. ASTER geliştirmesi kapsam dışıdır.
+durduruldu, ortak hafıza bağlantısı korunur.
 
 Güncel plan eski Notion görevleri ve tarihsel mimari notlarından önce gelir.
 Kullanıcı talimatı ve güvenlik sınırları her zaman geçerlidir.

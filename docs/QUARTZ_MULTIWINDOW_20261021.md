@@ -13,7 +13,6 @@ of quiescent user-data capture. Source checkpoint:
 Git ref `refs/quartz-checkpoints/agent-1792564266-ff256371`.
 Original installed EXE SHA256:
 `ddb9c01afa44ab24fc72f990ea619c8271c2ee0605679c77b6f25bef58a971ac`.
-No Warband process was launched and no WarbandIsland content was accessed.
 
 ## Implementation
 
@@ -44,7 +43,6 @@ No Warband process was launched and no WarbandIsland content was accessed.
 - Existing authenticated IPC still cannot grant desktop authority. Old cards,
   stopped tokens and old snapshots cannot authorize another task/window.
 - Q artwork, layout, models, detail levels, history and single-window APIs remain.
-  Generic Warband control stays denied: an actual UM adapter is still required.
 
 ## Observed CLI compatibility defect
 
@@ -91,7 +89,7 @@ descendant adoption. Protected/private interfaces remain excluded even if their
 app was selected. If the user changes focus, start a newly approved task; there
 is no silent refocus/resume. Log paths remain bounded, project-contained and
 rotation-sensitive. The desktop launcher never replaces UM checkpoint/save
-protection. No ASTER acceptance is claimed by these fixture tests.
+protection.
 
 Implementation reference used for the per-run Codex restriction profile:
 [official configuration basics](https://learn.chatgpt.com/docs/config-file/config-basic)

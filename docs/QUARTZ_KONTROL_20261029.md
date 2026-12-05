@@ -6,7 +6,7 @@ Tarih: 29 Ekim 2026. Önceki rapor: `QUARTZ_GENEL_INCELEME_RAPORU_20261028.md`.
 
 Önceki rapora yönelik gerçek düzeltmeler yapılmış ve mevcut pakete alınmış. Ancak **Q02 ve Q04 tamamen kapanmış değil**. Yeni regresyonların geçmesi, bu iki alanın normal uygulama çağrılarında doğru çalıştığı anlamına gelmiyor.
 
-Bu oturumda üretim kodu veya paket değiştirilmedi. Yalnız kontrol raporu ve izole test kanıtları oluşturuldu. ASTER, oyun kayıtları ve gerçek hesap bilgileri üzerinde işlem yapılmadı.
+Bu oturumda üretim kodu veya paket değiştirilmedi. Yalnız kontrol raporu ve izole test kanıtları oluşturuldu.
 
 ## Tekrar çalıştırılan kontroller
 

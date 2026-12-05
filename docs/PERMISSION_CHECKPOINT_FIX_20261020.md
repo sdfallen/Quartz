@@ -38,8 +38,7 @@ yazmayı durdurur. `.partial`, yalnız doğrulama sonrasında `.zip` olur.
 **Bu tüm bilgisayarın yedeği değildir.** Git-ignored dosyalar, Git dışı projelerde
 gizli/runtime/cache çıktıları, kurulu oyun modülü, dış kayıtlar, ortak ayarlar ve
 tam yetkiyle proje dışında değiştirilebilecek dosyalar bu arşive dahil sayılmaz.
-Otomatik yıkıcı geri yükleme eklenmedi. `C:\WarbandIsland` kayıt engeli korundu;
-Universal Modder/ASTER entegrasyonu veya yeni save izni verilmiş sayılmaz.
+Otomatik yıkıcı geri yükleme eklenmedi.
 
 ## Doğrulama
 
@@ -60,8 +59,7 @@ grup yazıcı→incelemeci sırası; yazıcı başarısızlığının gizlenmeme
 
 İlk172 test geçti. Ek entegrasyon testinin ilk174 koşusunda sahte runtime'ın
 TERMINAL kümesi eksik olduğundan test fixture'ı başarısız oldu; fixture düzeltildi.
-Nihai test/paket sonucu aynı klasördeki teslim raporunda kaydedilir. Gerçek model
-oturumu veya Warband görüşmesi yapılmış sayılmaz. Kamuya açık upload yapılmadı.
+Nihai test/paket sonucu aynı klasördeki teslim raporunda kaydedilir. Kamuya açık upload yapılmadı.
 
 ## Yedek ve teslim sınırı
 
@@ -71,6 +69,5 @@ Mevcut kullanıcı değişiklikleri resetlenmedi. `.env`/kullanıcı verileri ka
 yedeğine katılmadı; paket değişimi yapılırsa eski dağıtım ayrıca bütün hâliyle
 korunur ve JSON/.env dosyalarının hash eşitliği kontrol edilir.
 
-İzleyen işler: Warband'a özel UM izin/yedek/proses profili, yerel IPC istemci
-kimlik doğrulaması ve üretim log rotasyonunun çoklu-handle güvenliği. Bunlar
+Bunlar
 bu izin/checkpoint düzeltmesinin tamamlanmış kapsamı olarak gösterilmez.

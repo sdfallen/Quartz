@@ -51,4 +51,4 @@ BLOCKED ve açık yeniden üretim adımları ver.
 Commit SHA, değişen dosyalar, gerçek test sonuçları, ekran kanıtının hangi
 ortamdan geldiği ve integration request ile teslim et. Kaynak dışında kullanıcı
 sohbeti/.env/token/dist dosyalarını commit etme. PR açılabilir; merge, kurulum,
-bulut agent ayarı ve EXE dağıtımı yapma. ASTER'e dokunma.
+bulut agent ayarı ve EXE dağıtımı yapma.

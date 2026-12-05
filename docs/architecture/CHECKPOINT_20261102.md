@@ -14,7 +14,7 @@ Tamamlanacaklar: aynı görev ve kapsamda ek talimat; queued/cancelled history a
 
 ## Koruma / teslim durumu
 
-Bu dilimde kurulu EXE yeniden derlenmedi, değiştirilmedi veya açılmadı; kullanıcı konuşmaları ve hesapları taşınmadı. ASTER/Warband dosyalarına erişilmedi. Diğer checkout/eskiden kabul edilen commit'ler korunur. Yeni worktree kaynak checkpoint'i, private backup manifesti ve değişiklik patch'i oluşturulur. Kesin hash/branch/dosya listeleri yerel backup manifestindedir.
+Bu dilimde kurulu EXE yeniden derlenmedi, değiştirilmedi veya açılmadı; kullanıcı konuşmaları ve hesapları taşınmadı. Diğer checkout/eskiden kabul edilen commit'ler korunur. Yeni worktree kaynak checkpoint'i, private backup manifesti ve değişiklik patch'i oluşturulur. Kesin hash/branch/dosya listeleri yerel backup manifestindedir.
 
 ## Devam sırası
 

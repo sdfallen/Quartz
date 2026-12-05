@@ -108,7 +108,6 @@ Resmi GitHub yardımcı aracı olarak **BurntSushi/ripgrep 14.1.1 (Windows x86_6
 
 - **SOURCE:** Bütün kodlar ve testler yalnızca `C:/Users/LENAVO/.codex/worktrees/quartz-rea-gemini` worktree'sinde geliştirilmiştir.
 - **BUILT:** Bağımsız bir EXE inşa edilmemiş veya dağıtılmamıştır. Derleme ve paket doğrulama yetkisi Codex entegrasyonuna aittir.
-- **LIVE:** Kullanıcının canlı çalışma alanındaki dosyalara, `C:/WarbandIsland` dizinine veya `.env` içeriklerine müdahale edilmemiştir.
 
 ---
 

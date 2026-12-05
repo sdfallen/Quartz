@@ -72,8 +72,6 @@ provider runs and capabilities were closed/revoked by the acceptance runner.
 
 The live results above use source-run adapters. Packaged code/protocol checks
 are a separate BUILT level, not automatically a packaged GUI live acceptance.
-Warband remains denied in this generic bridge until its Universal Modder
-protected-save adapter exists. No Warband files, saves or configuration changed.
 
 This does not prove every website/application works. In particular, raw text
 typing into arbitrary renderer-owned web fields, launching new targets,

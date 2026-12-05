@@ -17,7 +17,7 @@ Fixture `gui-workspace` (kanıt kökünde), ilk counter değeri `0\n`. Proje nor
 
 Kaynak gerçek authenticated RPC testi ayrı portta ve disposable store üzerinde geçti: gerçek Codex 46 ve27, queued=true, doğrulanmış çıkış, backend join, iki provider owner process sayısı0. `live-rpc.json`; bu GUI testi değildir. Source chat service'in önceki Codex/Google gerçek testleri kendi build/hash sınırlarıyla ayrı raporda tutulur.
 
-Paketli GUI hâlâ BLOCKED ise tam COMPLETE veya USER ACCEPTED yazma. Registry/Overlay/driver/security/power değişikliği yapma. ASTER ve Notion üçüncü ajan kapsam dışıdır.
+Paketli GUI hâlâ BLOCKED ise tam COMPLETE veya USER ACCEPTED yazma. Registry/Overlay/driver/security/power değişikliği yapma.
 
 ## 2026-11-02 — Gönder engelinin dar kapanışı
 
@@ -37,4 +37,4 @@ Kaynakta gerçek bug fix: cancel_request artık kullanılmayan legacy asistanı 
 
 ## Son durum — üretim güncellendi
 
-3b1d506 kaynak; yeni EXE de512a5d362bf7bf073a3e32af5ac2d6e8725c27686dabce54edf1a3ddb68d05, temiz staged150155. Son967 PASS/skip0, hedef50, gerçek no-legacy source RPC. Paket/source auditPASS ve paket kaynak imzalarıPASS. Production dist/Quartz yedekli güncellendi; önceki kurulum dist/.Quartz-before-reviewed-20261102-151212.43 dosya eşit, startup sonrası kritik5 aynı. Üretim pencere açıldı, Q/models/providers UIA doğrulandı; otomatik task gönderilmedi, korunmuş eski seçili proje ASTER olsa da ASTER işi başlatılmadı. Test geçmişi özel acceptance profilindedir, kullanıcıya kopyalanmadı. Yeni aktif Stop etiketi görsel QA ve role-name kalite notu açık; eski gerçek GUI kabulü3b81f5fc kapsamını korur. stop-fix-deployment.json, stop-fix-installed-startup.json ve stop-fix-package-verification.json'a bak.
+3b1d506 kaynak; yeni EXE de512a5d362bf7bf073a3e32af5ac2d6e8725c27686dabce54edf1a3ddb68d05, temiz staged150155. Son967 PASS/skip0, hedef50, gerçek no-legacy source RPC. Paket/source auditPASS ve paket kaynak imzalarıPASS. Production dist/Quartz yedekli güncellendi; önceki kurulum dist/.Quartz-before-reviewed-20261102-151212.43 dosya eşit, startup sonrası kritik5 aynı. Test geçmişi özel acceptance profilindedir, kullanıcıya kopyalanmadı. Yeni aktif Stop etiketi görsel QA ve role-name kalite notu açık; eski gerçek GUI kabulü3b81f5fc kapsamını korur. stop-fix-deployment.json, stop-fix-installed-startup.json ve stop-fix-package-verification.json'a bak.

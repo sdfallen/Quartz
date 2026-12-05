@@ -87,7 +87,6 @@ Ajanlara sunulan 25 MCP aracı:
   - `jarvis_media_web`: YouTube oynat/ara, Google ara, Spotify oynat/duraklat/ileri/geri, ses aç/kıs/oku/sessiz
   - `jarvis_system_info`: CPU/RAM/disk telemetrisi, süreçler, pencereler, pano oku/yaz
   - `jarvis_input`: metin yaz, kısayol, tuş, tıkla/çift/sağ tık, kaydır, pencere odakla/küçült/büyüt/geri al/kapat
-- **Warband (9 araç)**: ASTER rafa kaldırıldığı için kapalı.
 
 | Yetenek | Seviye | Not |
 |---|---|---|

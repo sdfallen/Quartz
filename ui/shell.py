@@ -673,7 +673,7 @@ SHELL_MARKUP = r"""
     </div>
     <div class="operator-card">
       <strong>Bilgisayar operatörü · ayrı oturum izni</strong>
-      <p>Yalnız seçili pencere. Aynı anda tek ajan. Kimlik doğrulama, güvenlik, silme/ödeme ve kayıt üzerine yazma kapsam dışıdır. Deneysel: Windows UIA ve yerel WebView fare/tuş testi geçti; her uygulama için ayrıca doğrulama gerekir. Warband girişi Universal Modder koruma adaptörü tamamlanana kadar kapalıdır.</p>
+      <p>Yalnız seçili pencere. Aynı anda tek ajan. Kimlik doğrulama, güvenlik, silme/ödeme ve kayıt üzerine yazma kapsam dışıdır. Deneysel: Windows UIA ve yerel WebView fare/tuş testi geçti; her uygulama için ayrıca doğrulama gerekir.</p>
       <div class="operator-row">
         <select class="agent-select" id="desktopWindow" aria-label="Kontrol edilecek pencere"></select>
         <button type="button" class="control-btn" id="btnDesktopWindows">Pencereleri getir</button>

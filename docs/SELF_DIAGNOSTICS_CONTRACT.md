@@ -41,7 +41,7 @@ JOB:
 - `report_path` yerel özel teşhis raporu konumudur. Kullanıcı sohbetine ham dosya/log/anahtar basılmamalı.
 - Başarılı paket kontrolü model erişimi, GUI işlevleri, güvenlik veya tüm uygulamanın hatasız olduğu anlamına gelmez.
 
-Başlangıç kapsamı: kimlik/scope, gereken kaynak dosyaları, release-manifest.json ile sınırlı hash karşılaştırması, isteğe bağlı REA statik PyInstaller incelemesi. Otomatik onarım yok. Registry/hesap/uygulama ayarı değişikliği, hedef EXE çalıştırma, ASTER/Warband erişimi yok.
+Başlangıç kapsamı: kimlik/scope, gereken kaynak dosyaları, release-manifest.json ile sınırlı hash karşılaştırması, isteğe bağlı REA statik PyInstaller incelemesi. Otomatik onarım yok.
 
 Kaynak modunda canlı paket yoksa paket kabulü NOT_TESTED kalır. REA kurulumu bu teşhis çağrısıyla kendiliğinden yapılmaz; eksik araç NOT_TESTED olur. Gerçek paket testi ayrı kontrollü fixture/CLI betiğiyle yürütülür.
 

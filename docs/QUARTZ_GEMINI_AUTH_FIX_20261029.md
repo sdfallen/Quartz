@@ -63,7 +63,7 @@ Kaynak ve paket testlerinden gerçek hesap/GUI kabul sonucu çıkarılmaz.
 - Yedek/ön checkpoint: `C:\Users\LENAVO\.codex\backups\quartz-auth-fix-20261029\checkpoint-before.json`.
 - Aynı yedek klasöründe bu oturuma özgü `changes.patch` ve kullanıcı veri hash manifestleri.
 
-Kullanıcının Full yetki tercihi, sohbetleri ve proje ayarları korunur. ASTER/Warband ve oyun kayıtlarına dokunulmaz. Önceki diğer geliştirici değişiklikleri geri alınmaz.
+Kullanıcının Full yetki tercihi, sohbetleri ve proje ayarları korunur. Önceki diğer geliştirici değişiklikleri geri alınmaz.
 
 ## Resmî referanslar
 

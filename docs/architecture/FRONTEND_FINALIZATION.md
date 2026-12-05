@@ -35,7 +35,7 @@ The script document was compared directly with the `_HTML_BODY` literal extracte
 - `python -B scripts/run_safe_tests.py tests.test_gui_frontend_boundary tests.test_gui_modern_theme tests.test_gui_connection_polling tests.test_chat_keyboard tests.test_gui_compact tests.test_notion_tools_ui tests.test_pyramid_integration_review`: PASS, 70 tests.
 - `git diff --check`: PASS.
 
-These are SOURCE/STATIC and offline regression results. No packaged build or live application/model test was performed by this frontend task. No user profile, credentials, conversations, ASTER data or running application was accessed.
+These are SOURCE/STATIC and offline regression results. No packaged build or live application/model test was performed by this frontend task.
 
 ## Integration handoff
 

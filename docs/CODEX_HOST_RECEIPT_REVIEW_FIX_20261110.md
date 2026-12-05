@@ -96,5 +96,4 @@ C:\Users\LENAVO\.codex\backups\quartz-review-20261109\host-receipt-frozen-target
 C:\Users\LENAVO\.codex\backups\quartz-review-20261109\host-receipt-frozen-full.log
 
 SOURCE/TESTED; BUILT yok, model/GUI LIVE VERIFIED yok. main/paket/kurulum/push
-yapılmadı. Önceki arşiv ve başarısız kanıtlar korundu; özel kullanıcı dosyaları ve
-ASTER'e dokunulmadı. Son karar bağımsız Claude incelemesine bırakılmıştır.
+yapılmadı. Son karar bağımsız Claude incelemesine bırakılmıştır.

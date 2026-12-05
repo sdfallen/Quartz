@@ -51,7 +51,7 @@ Her ajan kendi aşağıdaki kapsamını üretim + gerçek kanıt ile kapatır. E
 1. Mevcut967 temel kontroller ve kaynak/ID/GUI/broker/tek writer/Stop koruması.
 2. Native, managed ve paketli uygulama için gerçek format/motor/runtime tespiti; doğru kapsam ve kasıtlı unsupported örneği. Araç yoksa string aramayı disassembly diye gösterme.
 3. Yetkili izole native örnekte gerçek sembol/fonksiyon/xref veya eşdeğer teknik ilişki; managed örnekte gerçek assembly/type/method; paketli örnekte gerçek kaynak/modül bağımlılıkları. Çıkarım ile gözlemi ayır.
-4. Modlamaya ilişkin mevcut motor/veri/yükleme sınırlarının kanıtlı haritası; en az bir açık/yeniden dağıtılabilir motor örneğinde mevcut çalışan kopyayı bozmayan yerel deney. ASTER kullanılmaz. Hedef motor/sürüm ve somut deney açıkça belirtilir; bütün oyunlar çözüldü iddiası yok.
+4. Modlamaya ilişkin mevcut motor/veri/yükleme sınırlarının kanıtlı haritası; en az bir açık/yeniden dağıtılabilir motor örneğinde mevcut çalışan kopyayı bozmayan yerel deney. Hedef motor/sürüm ve somut deney açıkça belirtilir; bütün oyunlar çözüldü iddiası yok.
 5. Gerçek izole test uygulamasında gözlem→hipotez→araç bulgusu→izinli dar düzeltme→yeniden çalıştırma. UIA/görüntü ve dosya/hash kanıtı; compiled fixture kaynak anahtarı analiz ajanına cevap olarak verilmez.
 6. Gerçek GitHub yardımcı aracını pinned revizyon/digest ile edinme, managed ortamda çalıştırma, artifact üretme; güvensiz/değişmiş/uyumsuz adayın reddi. Büyük bağımlılık veya native kurulum bulunmazsa dürüst sonuç.
 7. Stop sırasında child process, download/extract, tool output/drain, analiz ve memory callback yarışları; idempotent kapanış, yetim süreç ve yanlış target0. Gerçek süreç testleri source mock'tan ayrı.
@@ -64,7 +64,7 @@ Her ajan kendi aşağıdaki kapsamını üretim + gerçek kanıt ile kapatır. E
 
 Her ajan görev alanındaki uygulamayı bağımsız tamamlayacak; ilk incelemeden sonra durmayacak. Tek görevin içindeki mühendislik kapıları kullanıcıya ayrı ayrı onaylatılmaz. Başarısız yöntem kanıtsız tekrar edilmez. Bağımsız işler insan UI testi nedeniyle durmaz. Gerçek kullanıcı müdahalesi gereken dar işlem açık gerekçesiyle konsolide edilir.
 
-Rapor: ortak base ve commit, dosya listesi, SOURCE/BUILT/LIVE kanıtı, gerçek hedef/tool sürümü, test komutu/çıktısı, manifest/digest, süreç/Stop readback, benchmark koşulları, açık sınırlar ve integration request. Demo/stub dışarıdan çalışan sistem diye sunulmaz. Claude/Gemini kendi paketini üretim dist'e dağıtmaz; public upload/push/release yok. Kullanıcı verisi ve .env hiçbir bundle'a eklenmez. C:/WarbandIsland ve ASTER/kayıtlar okunmaz/değiştirilmez; Notion üçüncü ajan kapsam dışı, shared memory korunur.
+Rapor: ortak base ve commit, dosya listesi, SOURCE/BUILT/LIVE kanıtı, gerçek hedef/tool sürümü, test komutu/çıktısı, manifest/digest, süreç/Stop readback, benchmark koşulları, açık sınırlar ve integration request. Demo/stub dışarıdan çalışan sistem diye sunulmaz. Claude/Gemini kendi paketini üretim dist'e dağıtmaz; public upload/push/release yok. Kullanıcı verisi ve .env hiçbir bundle'a eklenmez.
 
 ## 2026-11-02 — Claude görev değişikliği
 

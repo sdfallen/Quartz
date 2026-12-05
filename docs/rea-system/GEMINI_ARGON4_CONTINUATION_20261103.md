@@ -89,7 +89,6 @@ Do not kill unrelated processes or assume PID ownership without EXE/start time/c
 - Installed EXE: `C:\Users\LENAVO\Desktop\Jarvis config\dist\Quartz\Quartz.exe`, SHA256 `de512a5d362bf7bf073a3e32af5ac2d6e8725c27686dabce54edf1a3ddb68d05`.
 - E\`rea-production-before.json`: exact protected root-file hash manifest. E\`rea-preservation-final.json` last check44 root files diff0 on Nov2. Recheck, don't assume still current.
 - Do not touch `.env`, chats, private login/account/model preferences, Q logo, single-full preference, IPC auth, Broker permissions, Stop or window identity guards.
-- ASTER is shelved. NO access to `C:\WarbandIsland`, saves, maps or Native installation. No Warband testing needed.
 - Notion third-agent UI remains removed. Shared-memory Notion is separate. Follow current AGENTS authorization; no new schema/sharing/paid runtime. Current guide v0.0.6 was fetched this session. Canonical Quartz project page `12ca586b-8077-4292-85e0-b2bc63881854`; fresh-read before any durable summary update, use instructions_version0.0.6 on every Notion call. No code copy/secret publication.
 - No registry/driver/security/Overlay changes, injection/EXE patch, arbitrary repo execution, automatic permission widening, fake fix or fake live verdict.
 - Keep SOURCE/STATIC, BUILT, AUTONOMOUS LIVE HOST/PROCESS, GUI LIVE and USER ACCEPTED separate.

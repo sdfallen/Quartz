@@ -6,21 +6,15 @@ değişimi veya kullanıcı müdahalesi görevi bitirmesin; görev İptal'e kada
 ## Gözlenen hata
 
 Kanıt: `task-evidence/9e03d429…` ve `2b341d29…`, sonuç
-`blocked: foreground changed (user takeover)`. Her iki Aseprite görevi seçili
-`aster-warband` projesinde çalıştı. `persistent_control=not self.warband` bu
-profilde odak kurtarmayı kapattığı için oyun dışı pencerede de görev durdu.
+`blocked: foreground changed (user takeover)`.
 
 ## Değişiklik
 
-- `core/natural_desktop.py`: odak kurtarma yalnız Warband profilindeki oyun
-  penceresinde kapalı. Devam talimatı yalnız Warband metninde kaldığı için genel
-  talimata taşındı; "engeli raporla" ifadesi kaldırıldı.
 - `core/desktop_broker.py`: kalıcı kontrolde başarısız `desktop_switch` görevi
   bitirmez; girdi göndermeden hata döner.
 - `core/desktop_agents.py`: eski giriş yolunun talimatı aynı sözleşmeye geçti.
 
-Warband oyun girdisi, Stop, kilit ekranı, süreç kimliği, taze gözlem ve UAC
-sınırları değişmedi. Odak değişiminden sonra eski eylem tekrar uygulanmaz.
+Odak değişiminden sonra eski eylem tekrar uygulanmaz.
 
 ## Bilinçli olarak korunan sınırlar
 

@@ -24,14 +24,13 @@ Seviye: SOURCE/STATIC. Sözdizimi derlenebilir olması, betiğin gerçek ortamda
 | `scripts/observer_guard_acceptance.py` | REQUIRES_ACCOUNT | NOT TESTED | Real AGY pre-tool deny acceptance in an isolated disposable workspace. |
 | `scripts/rea_validation/workbench_acceptance.py` | REQUIRES_REVIEWED_FIXTURE | NOT TESTED | Explicit live acceptance: one pinned official tool, one generated local file. |
 | `scripts/text_chat_acceptance.py` | REQUIRES_ACCOUNT | NOT TESTED | Real CLI text-only smoke; no game, project edits, GUI or user history. |
-| `scripts/warband_adapter_acceptance.py` | LEGACY | NOT TESTED | Real project, read-only UM preparation/contracts/preservation acceptance. |
-| `scripts/warband_agent_acceptance.py` | LEGACY | NOT TESTED | Real CLI/Squad + UM-owned game smoke. Host grants this explicit test scope. |
-| `scripts/warband_squad_status_acceptance.py` | LEGACY | NOT TESTED | Actual isolated Squad task handshake; no model, game or ASTER write. |
+|
+Host grants this explicit test scope. |
+|
 | `scripts/workflow_acceptance.py` | REQUIRES_DESKTOP_AND_ACCOUNT | NOT TESTED | Owned real-UI A -> B -> A workflow; not packaged main-chat consent acceptance. |
 
 ## Yorumlama
 
-- `LEGACY`: Warband/Notion kapsam dışı; çalıştırılmadı.
 - Hesap gereken testin sahte pencere backend kullanması ücretsiz veya offline olduğu anlamına gelmez.
 - Ağ/kurulum, paket/REA fixture ve yardımcı EXE gerektirenler ayrıca hazırlanmalıdır.
 - Kaynakta 24 betikte sözdizimi hatası yok; bundan 24 çalışan test sonucu çıkarılmadı.

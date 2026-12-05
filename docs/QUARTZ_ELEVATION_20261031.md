@@ -8,7 +8,7 @@ Bu, Windows'un beklenen ayrıcalık sınırıdır. `CreateProcess` yönetici ger
 
 ## Yeni akış
 
-1. Normal EXE başlatmada 740 alınırsa uygulama yolu, dosya kimliği ve SHA-256 mevcut sınırlı launch profiliyle bağlanır. Shell/yorumlayıcı, sistem güvenlik araçları ve ASTER sınırları korunur.
+1. Normal EXE başlatmada 740 alınırsa uygulama yolu, dosya kimliği ve SHA-256 mevcut sınırlı launch profiliyle bağlanır.
 2. Göreve bağlı `elevation` kartı oluşur. Normal Tam Yetki otomatik onayı bu kartı kapsamaz. Aynı hedef yeniden istendiğinde yeni Popen/UAC döngüsü oluşturulmaz.
 3. Kullanıcı kartta **Windows UAC isteğini aç** seçerse aynı EXE tekrar doğrulanır. İş arka plan thread'ine alınır; görev kilidi UAC beklerken tutulmaz. OS istemini insan onaylar/reddeder; ajan bu pencereye tıklamaz ve parola girmez.
 4. Yalnız doğrulanmış EXE, argümansız `runas` ile kendi klasöründe açılmaya çalışılır. Quartz veya bütün ajan ortamı yükseltilmez. Çift onay aynı isteği yeniden çalıştırmaz.
@@ -44,5 +44,5 @@ Ek düzeltme: yeni bir Jarvis kontrol girişimi başladığında önceki görün
 - Kurulu EXE SHA-256: `1ee4ebcf14883b83b87f2a999c9b72b97f619708ec6a97898e5ebb44e9ce69ad`.
 - Boşta olduğu doğrulanan eski Quartz normal Alt+F4 ile kapatıldı. Eski dağıtım geri alınabilir klasörde saklandı. Kaynak `.env`, bellek ve sohbet dosyaları doğrulama boyunca değişmedi; dağıtımdaki taşınan kullanıcı dosyalarının hash karşılaştırması eşit (`all_preserved_data_equal=true`).
 - Yeni paket normal yetkiyle açıldı. Ana sohbet, geçmiş, Q simgesi ve Tam Yetki tercihi UIA ağacında mevcut; `installed-startup-uia.json`. Bu erişilebilirlik kanıtıdır, piksel tabanlı görsel QA değildir. Ekran yakalama zaman aşımı devam etti; koruma aşılmadı.
-- Gerçek UAC kabul/ret ve yükseltilmiş uygulamanın UI kontrolü: **NOT TESTED**. ThrottleStop çalıştırılmadı. Sistem, sürücü, UAC, Overlay ve Warband dosyaları değiştirilmedi.
+- Gerçek UAC kabul/ret ve yükseltilmiş uygulamanın UI kontrolü: **NOT TESTED**. ThrottleStop çalıştırılmadı.
 - Paket dağıtım makbuzu ve son kanıt özeti evidence kökündeki `final-receipt.json` içinde referanslanır.

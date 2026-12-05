@@ -9,8 +9,7 @@ Dal: codex/repair-loop-20261109. Üretim kodu: 31c2309d73caa114ddc0956754ea6c4f3
 
 AgentChatService.register_host_unittest_plan(...), yalnız host Python API'sidir.
 IPC/MCP/UI/model için yeni uç yoktur. Yalnız açıkça seçilen kayıtlı proje ve tek
-yazıcı için çağrılır; aktif yazıcı varken baseline alınması reddedilir.
-Korunan/Warband workflow reddedilir. Test dosyaları bu çağrıda, HİÇBİR ajan veya
+yazıcı için çağrılır; aktif yazıcı varken baseline alınması reddedilir. Test dosyaları bu çağrıda, HİÇBİR ajan veya
 test süreci başlatılmadan okunur. Göreli dosya adları sıralanır; manifest immutable
 tuple((dosya_adı, sha256), ...) biçimindedir. Dizin kaçışı, link/reparse ve dosya
 boyut sınırları kontrol edilir. Host planı pozitif expected_tests ister.

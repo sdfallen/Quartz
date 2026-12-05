@@ -16,7 +16,7 @@ Temel sorun özellik sayısının azlığı değil. Yeni CLI tabanlı ajan akı�
 
 Kullanıcının bilinçli seçimi olan **tek `full` yetki politikası bu raporda hata sayılmamıştır**. Bu politikayı değiştirmeden Stop, doğru pencere kimliği, yeni gözlem ve kayıt tutarlılığı korunabilir.
 
-Bu incelemede üretim kodu düzeltilmedi, EXE yeniden paketlenmedi, hesaplar değiştirilmedi. Yalnızca rapor ve izole inceleme kanıtları oluşturuldu. ASTER/Warband üzerinde işlem yapılmadı.
+Bu incelemede üretim kodu düzeltilmedi, EXE yeniden paketlenmedi, hesaplar değiştirilmedi. Yalnızca rapor ve izole inceleme kanıtları oluşturuldu.
 
 ## 2. İncelenen sürüm ve kanıt seviyesi
 
@@ -47,29 +47,13 @@ Kullanılan kanıt ayrımı:
 
 ## 3. Mevcut mimari
 
-```mermaid
-flowchart TD
-    U[Ana sohbet ve proje seçimi] --> I[Niyet ve görev yönlendirme]
-    I --> C[AgentChatService]
-    C --> R[Codex / agy / Gemini CLI adaptörleri]
-    I --> N[NaturalDesktop ve koordinasyon]
-    N --> B[Desktop Broker ve MCP]
-    B --> W[Windows gözlemi ve girdileri]
-    N --> J[Jarvis araç köprüsü]
-    N --> M[Universal Modder proje profili]
-    R --> E[Görev, checkpoint ve kanıt kayıtları]
-    B --> E
-    L[Eski Assistant akışı] --> T[101 araçlık kayıt]
-    V[Ses ve mobil erişim] --> L
-```
-
 ### Güçlü taraflar
 
 1. Görev yürütme ve sonuç doğrulamasını ayırma yönünde gerçek altyapı var. Modelin “bitti” demesi tek başına her yolda başarı kabul edilmiyor.
 2. Yazıcı kilitleri, süreç kimliği, geç gelen callback kontrolleri ve yeniden başlatma sonrası toparlanma düşünülmüş.
 3. Masaüstü işlemleri yalnızca koordinat göndermekten ibaret değil; pencere kimliği, gözlem ve kapsam kontrolü mevcut.
 4. Proje, sohbet, ajan rolü ve görev kayıtları için ayrı bileşenler var.
-5. Universal Modder profili, Warband'a özgü korumaları genel masaüstü işlerinden ayırıyor.
+5.
 
 ### Mimari borç
 
@@ -145,25 +129,6 @@ flowchart TD
 | Jarvis hızlı giriş yolu | Mevcut; Broker ile aynı gözlem sözleşmesini tamamen paylaşmıyor |
 | Farklı DPI/çok monitör/kilit açma uzun kabulü | Güncel paket için NOT TESTED |
 | Uygulamalar arası gerçek görev tamamlama | Tarihsel örnekler var; bu incelemede yeni uçtan uca LIVE kabul yapılmadı |
-
-### 4.4 Proje geliştirme ve Warband
-
-| Özellik | Durum ve sınır |
-|---|---|
-| Genel dosya tabanlı projelerde çalışma | Mevcut; yalnız ASTER'e özel değil |
-| Proje çalışma dizini ve bağlamı | Mevcut |
-| Kaynak öncesi checkpoint | Mevcut; Git ref/ZIP mekanizmaları |
-| Kaynak değişim özeti/diff | Mevcut |
-| Kaynak doğrulaması | Python AST ağırlıklı; gerçek proje derlemesi yerine geçmiyor |
-| Görev sonucu ve kanıt kaydı | Mevcut |
-| Universal Modder profili | Mevcut; Warband işlerinin yetkili orkestratörü olarak tasarlanmış |
-| Warband kaynak/log/başlatma/kontrol | Ayrı MCP araçları mevcut |
-| Korunan save denetimi | Warband profilinde mevcut; bu incelemede kayıt dosyalarına erişilmedi |
-| Battle-size lease ve geri yükleme | Mevcut proje koruması; bu incelemede oyun başlatılmadı |
-| Warband gerçek oyun test yeteneği | Araç ve tarihsel kanıt var; Quartz'ın güncel paketini ASTER üzerinde yeni LIVE kabul saymıyorum |
-| Godot/Unity/web gibi proje profilleri | Genel CLI çalışması mümkün; Warband düzeyinde özel doğrulama profilleri bulunmadı |
-| Otomatik test/derleme başarısını görev sonucuna bağlama | Kısmi; her proje türü için açık kabul komutu ve kanıt sözleşmesi gerekiyor |
-| Checkpoint geri yükleme önizlemesi | Kullanıcı dostu, dosya bazlı birleşik akış geliştirilmeli |
 
 ### 4.5 Bağımsız kurulum ve dağıtım
 
@@ -391,7 +356,6 @@ Lazy yükleme, düşük donanım modu, durum sorgusu cache'i ve gizli pencerede 
 | Görev bazlı kabul kriterleri | “Model bitti dedi” yerine beklenen dosya/test/ekran sonucu aranır | Yüksek |
 | Birleşik görev zaman çizelgesi | Kim ne yaptı, hangi araç sonucu geldi, ne doğrulandı anlaşılır | Yüksek |
 | Diff ve checkpoint geri yükleme önizlemesi | Değişiklikleri görerek güvenli geri dönüş sağlar | Yüksek |
-| Genel proje build/test profili | Warband dışındaki projelerde de doğrulanabilir sonuç sağlar | Yüksek |
 | Sohbet araması/arşiv/export/import | Uzun geliştirme geçmişini yönetir | Orta |
 | Dosya/görsel ekleri | Ekran ve proje malzemesini ana sohbete doğal biçimde taşır | Orta |
 | Kaynak gösteren proje hafızası | Eski karar, dosya ve test kanıtı karışıklığını azaltır | Orta |
@@ -416,8 +380,6 @@ Lazy yükleme, düşük donanım modu, durum sorgusu cache'i ve gizli pencerede 
 
 Mobil ve sesin ana ajan servisine bağlanması, güvenilir plugin kataloğu, proje türüne özel daha zengin test profilleri ve uzun görev planlaması değerlendirilebilir. Bunlar mevcut bağlantı/kurulum/araç kusurlarını çözmenin önüne geçmemeli.
 
-Bu rapor için Living Encounter, yeni Warband içeriği veya Gate C–G geliştirmesi önerilmiyor. Quartz'ın proje araçları güçlendirilebilir; ASTER kabul süreci ayrı kalmalıdır.
-
 ## 9. Önerilen uygulama sırası ve kabul kapıları
 
 ### Dalga 1 — Mevcut özellikleri doğru bağla
@@ -436,7 +398,7 @@ Q01, Q02, Q03, Q04, Q05, Q08, Q09 ve Q10. Ardından Q06/Q07 runtime sözleşmesi
 6. İkinci görev ve yeni sohbet/proje; eski state/callback kalmaması.
 7. Başlatma/bağlantı hatasının anlaşılır Türkçe açıklanması; sonsuz CONNECTING olmaması.
 
-**Kabul:** Yalnız mock veya CLI çıktısı değil; paketli ana sohbetten ekran/araç/sonuç kanıtı. ASTER yerine disposable test uygulaması ve geçici proje kullanılmalı.
+**Kabul:** Yalnız mock veya CLI çıktısı değil; paketli ana sohbetten ekran/araç/sonuç kanıtı.
 
 ### Dalga 3 — Yeni kullanıcı ve dağıtım
 
@@ -457,7 +419,6 @@ Süre tahmini veya tamamlanma yüzdesi uydurulmadı. Öncelik, daha fazla buton 
 - Hata örnekleri geçici dosyalar ve sahte servislerle çalıştırıldı.
 - Açık kullanıcı uygulaması kapatılmadı; Quartz yeniden başlatılmadı.
 - Registry, sürücü, Overlay, güvenlik ve sistem yetkileri değiştirilmedi.
-- Warband/ASTER kaynaklarına, oyun kayıtlarına ve gameplay'e dokunulmadı.
 - İnceleme sonunda kaynak/paket tarafındaki dokuz kullanıcı veri dosyasının hash'leri, CONNECTING düzeltmesinden önceki koruma manifestiyle yeniden karşılaştırıldı: **9/9 eşit, değişen dosya 0**. Anahtar içerikleri okunup raporlanmadı; yalnız dosya hash'leri karşılaştırıldı.
 - Güvenlik bulguları tam bir pentest değildir. Gerçek istismar veya parola sızması iddiası yapılmıyor.
 - İnceleme sırasında mevcut her özelliğin dış servis/gerçek model kabulü yapılmadı; bu alanlar özellikle sınırlandı.
@@ -508,7 +469,6 @@ Bu liste kayıtlı araçları gösterir. Bir aracın burada olması, her sağlay
 |---|---|
 | Görev ve masaüstü | `task_context`, `desktop_request_access`, `task_wait`, `task_message`, `task_read_log`, `desktop_verify`, `desktop_windows`, `desktop_switch`, `desktop_launch`, `desktop_focus`, `desktop_observe`, `desktop_act` |
 | Jarvis köprüsü | `jarvis_open_app`, `jarvis_media_web`, `jarvis_system_info`, `jarvis_input` |
-| Universal Modder/Warband | `warband_status`, `warband_request_access`, `warband_source`, `warband_run`, `warband_log`, `warband_verify`, `warband_observe`, `warband_start_game`, `warband_act` |
 
 ## Nihai hüküm
 

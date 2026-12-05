@@ -16,4 +16,3 @@ kapsamını yazın. Yapılmadıysa bunu açıkça belirtin.
 
 - [ ] Kullanıcı verisi, anahtar, oturum, log veya paketli EXE eklenmedi.
 - [ ] Yeni izin/yetki kapsamı ve geri alma davranışı açıklandı.
-- [ ] Warband/ASTER değişikliği varsa Universal Modder sınırı korundu.

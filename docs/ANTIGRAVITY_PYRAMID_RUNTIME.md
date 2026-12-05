@@ -16,7 +16,6 @@ Quartz mimari piramidinde (`docs/architecture/PYRAMID.md`) Antigravity alanı:
 - **Katman 1 (Platform ve Kalıcı Kayıt / Süreç Maliyeti):** `core/process_tree.py`, `core/async_snapshot.py`, `core/low_spec_optimizer.py`
 
 ### Kapsam Dışı ve Dokunulmayan Alanlar:
-- Notion ajanı ve ASTER / Warband resmi olarak kapsam dışıdır.
 - `gui.py`, `ui/*`, `main.py`, `quartz_entry.py`, `orchestrator`, izin/broker modülleri, kurulum/login ayarları ve paket/CI dosyaları salt okunur tutulmuştur; hiçbir harici dosyaya dokunulmamıştır.
 
 ---

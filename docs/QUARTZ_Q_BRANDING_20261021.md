@@ -65,5 +65,3 @@ the unexecuted installer has compiled successfully.
 
 Pre-change checkpoint:
 `C:/Users/LENAVO/.codex/backups/quartz-before-q-branding-20261021/agent-1792562454-7fedd18766544985bcc71ee5b768f732.zip`.
-
-No Warband source, save, launch or system setting is part of this continuation.

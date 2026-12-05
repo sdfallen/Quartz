@@ -53,7 +53,7 @@ in [DESKTOP_AGENT_BRIDGE_20261020.md](docs/DESKTOP_AGENT_BRIDGE_20261020.md) and
 [DESKTOP_LIVE_TEST_20261020.md](docs/DESKTOP_LIVE_TEST_20261020.md). Classic UIA
 Edit/Invoke passed. The subsequent [pixel input repair](docs/DESKTOP_PIXEL_FIX_20261021.md)
 also passed real coordinate-click/Space tests in a local WebView with both CLI
-providers. This is still bounded-window control, not universal app/Warband support.
+providers. This is still bounded-window control, not universal app support.
 
 21 October: [packaged acceptance and simpler chat](docs/QUARTZ_ACCEPTANCE_AND_CHAT_STYLE_20261021.md)
 records the blocked GUI observation, authenticated local IPC and the persistent
@@ -65,5 +65,4 @@ approved HWNDs and narrow single-use EXE launches. Its broker uses **15-second**
 one-use snapshots, distinct from the legacy two-minute UIA references above.
 Main-chat consent selects multiple windows in one card; the observer remains
 log-only. See [multiwindow implementation and acceptance](docs/QUARTZ_MULTIWINDOW_20261021.md).
-New HWNDs/descendants are not automatically trusted; Warband remains excluded
-until the dedicated Universal Modder protection adapter exists.
+New HWNDs and descendants are not automatically trusted.

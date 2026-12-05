@@ -42,7 +42,6 @@ body:
         - Kaynak veya test
         - Paketli uygulama
         - Canlı masaüstü görevi
-        - Warband / Universal Modder
     validations:
       required: true
   - type: checkboxes

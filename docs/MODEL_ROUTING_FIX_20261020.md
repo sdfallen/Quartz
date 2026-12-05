@@ -50,7 +50,6 @@ Quartz PID17344'ün gerçekten sonlandığı dağıtımdan önce CIM ile doğrul
 
 ## Gerçek yeni EXE testi
 
-Collaboration `bf5a2697f46743b4aa39a7715023f7f4`, izole ASTER test kopyası.
 API isteğinde models alanı özellikle gönderilmedi: kayıtlı sohbet seçimine
 fallback ve yeni backend yolu doğrulandı.
 
@@ -66,9 +65,7 @@ fallback ve yeni backend yolu doğrulandı.
 Bu çağrıda429 oluşmadı. Önceki varsayılan çağrının hangi model/hesap kotasına
 takıldığı geriye dönük kesinleşmiş veya o kota sıfırlanmış sayılmıyor.
 
-Ham kabul kaydı: `labs/warband-review-20261020/model-routing-fix-live.json`.
-Bu kaynak inceleme kabulüdür; Warband build'i, oyun testi veya üretim moduna
-yazma yetkisi değildir. Gate B'nin durumu değiştirilmedi.
+Gate B'nin durumu değiştirilmedi.
 
 ## Yedek ve koruma
 
@@ -85,8 +82,7 @@ yazma yetkisi değildir. Gate B'nin durumu değiştirilmedi.
   Squad Pilot sohbeti ve gerçek squad-pilot proje seçimi geri bırakıldı.
   quartz_projects.json değişimi bu seçim temizliğidir; liste karşılaştırması
   ayrıca closing-integrity.json içinde kayıtlıdır.
-- Kaynak kökündeki8kullanıcı dosyası hash fark0; seçili18orijinal Warband dosyası
-  fark0;9save fark0; oyun süreç0; shared battle_size3.9167. Yeni lease/save yok.
+- Yeni lease/save yok.
 - .env/histories silinmedi; mevcut dirty değişiklikler resetlenmedi. Registry,
   güvenlik, Overlay, sürücü, global model/hesap, Native ve save izni değişmedi.
 

@@ -5,8 +5,7 @@ Bu kurallar tüm uzak/yerel ajanlar içindir. Güncel görev ve dosya sahipliği
 
 - Ürün hedefi: tek ana sohbetten çalışan, evrensel Windows geliştirme ve
   bilgisayar kontrol asistanı. Türkçe arayüz, SpeS markası (eski adı Quartz) ve kullanıcı tercihlerini koru.
-- ASTER/Warband resmen rafa kaldırıldı. Legacy kodu ve dış oyun dosyalarını
-  değiştirme; oyun veya Universal Modder görevi başlatma.
+- Korunan proje dosyalarını ve kayıtları değiştirme; proje dışı görev başlatma.
 - Kendi branch'inde ve ayrı clone/worktree içinde çalış. Ortak checkout'ta
   branch değiştirme. Başka ajanın sahip olduğu dosyaya yazma.
 - `main` doğrudan yazma alanı değildir. Değişiklikler PR + inceleme + CI ile alınır.

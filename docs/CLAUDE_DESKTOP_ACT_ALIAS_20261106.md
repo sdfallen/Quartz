@@ -38,8 +38,7 @@ ayrı düzeltme yapılır.
 
 ## Düzeltilmeyen gözlemler
 
-- Görev kaydında proje `aster-warband` (rafa kaldırılmış, `protected`) görünüyor ve temizlikte `warband` adımı var.
-  Masaüstü görevinin neden bu projeye bağlandığı incelenmeli.
+- Masaüstü görevinin neden bu projeye bağlandığı incelenmeli.
 - Gözlemci Codex, `task_context` ile `task_message` yanıtlarında farklı görev kimlikleri gördüğünü ve operatör
   mesajlarını alamadığını bildirdi.
 - `task-state.json` iptalden sonra `running` olarak kaldı; `paused_contexts` yalnız `awaiting_approval` okuduğu için

@@ -12,7 +12,6 @@ Antigravity project-only writing is refused rather than silently escalated.
 Write-enabled group chat uses one Codex writer followed by read-only Antigravity
 review; read-only discussion stays parallel. Explicit single-agent full access
 is available with confirmation, not advertised as project isolation.
-ASTER registration remains blocked pending its separate integration contract.
 
 ## Baseline
 
@@ -66,7 +65,6 @@ Squad registration and a running model process are deliberately separate states.
 ## Safety decisions
 
 - Only registered projects can be selected; initial scope is `C:\SquadPilot`.
-- `C:\WarbandIsland` is not registered or touched in this implementation.
 - UI-dispatched Codex tasks default to `read-only` with approval policy `never`.
 - A `workspace-write` run requires an explicit confirmation and a per-project single-writer lock.
 - Two-agent collaboration is read-only. Quartz never adds Antigravity's `--dangerously-skip-permissions` switch.

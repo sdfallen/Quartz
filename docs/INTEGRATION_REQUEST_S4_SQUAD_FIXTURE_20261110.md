@@ -60,7 +60,7 @@ Hedef Sahipler: Codex (`core/multi_agent_service.py`, `core/natural_desktop.py`,
 ## 3. Codex Alanı İçin İstenen Küçük Entegrasyon Değişiklikleri
 
 1. **`core/multi_agent_service.py` — `check_squad_connection` (satır ~409):**
-   - Kayıtlı ve `workflow != "warband"` olan bir projede `check_squad_connection` çağrıldığında `not st.get("initialized")` ise (ör. `exam_live.py prepare` klasörü sıfırladıysa veya `messages.db` bozulduysa), `squad.initialize()` çağrılıp `st = squad.status()` yenilenmeli:
+   - `exam_live.py prepare` klasörü sıfırladıysa veya `messages.db` bozulduysa), `squad.initialize()` çağrılıp `st = squad.status()` yenilenmeli:
    ```python
    st = squad.status()
    if st.get("installed") and not st.get("initialized"):
@@ -72,7 +72,6 @@ Hedef Sahipler: Codex (`core/multi_agent_service.py`, `core/natural_desktop.py`,
    ```
 
 2. **`core/natural_desktop.py` — `NaturalDesktopTask.start` (satır ~397-399):**
-   - Seçili proje `warband` değilken masaüstü görevi başladığında `self.squad.initialized` `False` ise reddetmeden önce `self.squad.initialize()` denenmeli:
    ```python
    else:
        self.squad = self.squad_factory(str(root))

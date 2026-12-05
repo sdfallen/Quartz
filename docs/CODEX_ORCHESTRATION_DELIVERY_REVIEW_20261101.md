@@ -208,5 +208,4 @@ thread'leri ve Event nesneleri kullanır.
    erişim yeniden sağlandığında veya yerel inceleme olarak ayrıca yürütülsün.
 
 Bu incelemede source düzeltmesi, PR yorumu, merge, push veya kurulu EXE
-güncellemesi yapılmadı. ASTER rafa kaldırılmış durumda; dış proje dosyalarına
-ve korunan verilere dokunulmadı.
+güncellemesi yapılmadı.

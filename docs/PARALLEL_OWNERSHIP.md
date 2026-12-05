@@ -132,5 +132,4 @@ GUI veya kurulum dosyası gerekiyorsa integration request kaydet.
 - Kapsam genişlemesi manifesti yöneten Codex ile koordine edilir.
 - Başka ajanın branch'ini birleştirme; PR'ı Codex inceleyip entegre eder.
 - Yeniden kullanılacak API değişiklikleri önce PR'da sözleşme olarak belirtilir.
-- ASTER/Warband, kullanıcı verileri ve yerel dağıtım paralel çalışma dışında kalır.
 - Uzak testler ve gerçek Windows kabulü ayrı raporlanır.

@@ -6,7 +6,6 @@ The report below preserves the earlier03:13 acceptance state and failures.
 
 Overall: PARTIAL DELIVERY. Real two-provider native coordination passed;
 packaged visual/end-to-end approval remains BLOCKED; selected Q artwork is missing.
-No ASTER/Warband control was started and no Warband source/save/config was changed.
 
 ## Final delivered state
 
@@ -110,7 +109,7 @@ Protected root SHA256 baselines (verified unchanged during work):
    rebuild and verify real window/taskbar/shortcut/installer branding.
 4. In a capturable Windows session, run final packaged main-chat consent → operator
    click → concurrent observer → Squad reply → stop/role-swap acceptance.
-5. No Warband acceptance is implied by these disposable Quartz tests.
+5.
 
 Official Codex configuration reference used for per-run restrictions:
 https://developers.openai.com/codex/config-reference . Runtime feature availability

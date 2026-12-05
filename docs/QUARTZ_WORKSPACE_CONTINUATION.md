@@ -6,7 +6,6 @@ toolbar. New task API/UIA evidence is `labs/desktop-chat-20261021-130215`:
 A1/B1/C-denied with normal→pending→active→released. Pixel attempt125950 failed;
 do not merge it with UIA success. Browser preview is synthetic, not native UI QA.
 Current delivery receipt/safe-suite log belongs to package125939, not090500.
-No Warband adapter, protected ASTER access, or implicit desktop grants were added.
 Older details below are historical; use the latest receipt for current EXE hash.
 
 LATEST: read `QUARTZ_MULTIWINDOW_20261021.md` first. The multiwindow package is
@@ -14,10 +13,10 @@ installed, with task-bound exact HWND sets, optional exact-EXE launch and harden
 operator-only MCP guards. Existing older single-window evidence is historical.
 Do not repeat failed AGY hook guesses: live hook shape is `toolCall.name/args`.
 Keep physical pixel clicks, UIA invocation and packaged main-chat consent as
-separate acceptance results. No Warband action is authorized by these tests.
+separate acceptance results.
 
 Read `QUARTZ_WORKSPACE_ACCEPTANCE_20261021.md` first. Do not repeat native two-role
-tests unless affected code changes. Do not touch Warband/ASTER.
+tests unless affected code changes.
 
 Implemented source: `core/chat_coordination.py`, GUI-local inline consent routes,
 private observer tool guard, unique task-bound Squad IDs, `assets/workspace.css`,

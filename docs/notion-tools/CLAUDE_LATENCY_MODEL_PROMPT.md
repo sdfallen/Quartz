@@ -79,5 +79,4 @@ ve CLI testini paketli GUI kabulü olarak sunma.
 
 `docs/notion-tools/CLAUDE_LATENCY_MODEL_REPORT.md` teslimi: commit, dosyalar,
 testler, render ölçümleri ve sınırları, SOURCE/BUILT/LIVE ayrımı, eksikler.
-Codex ile aynı baseline üzerinde git bundle/commit teslim et. ASTER'e,
-sistem ayarlarına veya diğer sağlayıcıların model tercihlerine dokunma.
+Codex ile aynı baseline üzerinde git bundle/commit teslim et.

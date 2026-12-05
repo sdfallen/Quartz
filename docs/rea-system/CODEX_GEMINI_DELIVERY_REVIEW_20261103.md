@@ -34,7 +34,6 @@ This is fresh evidence of an operator/tool access limitation; it is not proof of
 - A timing assertion failed during one concurrent build/test run and passed on the clean full rerun. CPU contention is a plausible explanation, not an established root cause.
 - Real string-search process evidence does not prove native function semantics, arbitrary engine understanding, GUI procedure learning or general application repair.
 - The successful repair fixture demonstrates the existing file-writer/reviewer route. It does not establish a combined automatic analysis-to-UI-repair workflow.
-- No new deployment, public push/release, account changes or ASTER access occurred.
 
 ## Evidence
 

@@ -115,6 +115,6 @@ Yerel iki sınav kanıt kökünde 25 `grade.json`, 18 ayrı task bulundu (13 VER
 
 - İnceleme başlamadan kaynak ref'leri özel `before-review.bundle` içine alındı; kullanıcı verisi eklenmedi.
 - Ortak checkout'un mevcut kirli dosyaları, diğer ajan dalları, kurulu uygulama ve geçmiş kanıtlar değiştirilmedi. Bu dal yalnız bu raporu ekler.
-- Erişim/token/Stop/fresh-observation sınırlarını gevşeten düzeltme önerilmedi. ASTER/Warband ve korunan kayıtlar kapsam dışı kaldı.
+- Erişim/token/Stop/fresh-observation sınırlarını gevşeten düzeltme önerilmedi.
 - Öncelik: F1 görev devamı → F2/F3 güvenilir oracle ve kanıt köprüsü → F4 hata anında geri alma → aynı kaynak/paket ile dar canlı kabul. F5 eski rapora düzeltme/provenans notu olarak korunmalı.
 - Şu anki değerlendirme **SOURCE/TESTED inceleme tamamlandı, üretim düzeltmesi ve yeni paketli kabul yapılmadı**. Yeni geniş framework veya tekrar tasarım gerekmiyor.

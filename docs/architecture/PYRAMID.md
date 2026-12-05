@@ -9,7 +9,7 @@ uygulamanın zaten bu mimaride olduğunu iddia etmez; kontrollü geçiş hedefid
 Tek sohbetten iki ajanla konuşma/geliştirme/uygulama kontrolü. Codex ve
 Antigravity sağlayıcıdır; görev, izin, veri ve başarı tanımının sahibi Quartz'tır.
 Notion dış ortak hafızadır, uygulamanın üçüncü ajanı veya açılış bağımlılığı
-değildir. ASTER adaptörü dondurulmuş, isteğe bağlı tarihsel alandır.
+değildir.
 
 ## Beş katman
 
@@ -99,7 +99,6 @@ UAC, taze gözlem, kapsam ve veri korumalarını kaldırmaz.
 | Plugin/tool registry ve legacy assistant/voice/mobile | Uyumluluk alanı; route/çağrılma kanıtı çıkarılmadan kaldırma veya startup'ta ağırlaştırma yok |
 | Notion araç ajanı | Durduruldu, UI'dan kaldırıldı; prototip korunur, tekrar aktif edilmez |
 | Notion ortak hafıza | Dış çalışma kaynağı olarak korunur; Quartz'ın açılış şartı değil |
-| Warband/ASTER | Rafa kaldırıldı; mimari görevinde çalıştırma/değiştirme yok |
 
 ## Geçiş: beş küçük teslim
 

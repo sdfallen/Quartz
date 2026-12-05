@@ -42,9 +42,6 @@ Adlar yalnızca bir üslup ve bakış açısıdır; hiçbir yetki vermez.
 | Öz teşhis ve kaynak onarımı | Salt okunur teşhis; onarım yalnız doğrulanmış referans, önizleme, kullanıcı onayı ve yedekle |
 | Görünüm | Koyu (varsayılan), açık ve sistem teması; dört vurgu rengi (umut yeşili, şafak pembesi, lavanta, kül) |
 
-Warband / ASTER çalışması resmen rafa kaldırılmıştır; eski adaptör kodu yalnız
-tarihsel olarak durur ve yeni görev başlatmaz.
-
 REA bulguları bir uygulamanın iç kodunu veya bütün çalışma biçimini öğrenmiş
 olduğu anlamına gelmez. Statik dosya kanıtı, canlı ekran gözlemi ve gerçek
 işlev testi ayrı kanıt düzeyleridir.
@@ -66,7 +63,6 @@ taşıma adımıyla değiştirilecektir.
 - Yeni kapsam, korunan proje veya yönetici uygulaması gerektiğinde ayrı izin istenir.
 - `.env`, CLI oturumları, sohbetler, yerel hafıza, ekran görüntüleri ve çalışma
   logları Git tarafından dışlanır.
-- Warband kayıtları ve Universal Modder kurulumu bu repo tarafından taşınmaz.
 
 Ayrıntılar için [güvenlik politikası](SECURITY.md) ve
 [masaüstü operatörü sözleşmesi](DESKTOP_OPERATOR.md) okunmalıdır.

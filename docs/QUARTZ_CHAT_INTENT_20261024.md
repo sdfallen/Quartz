@@ -1,15 +1,11 @@
 # Sohbet / işlem ayrımı
 
-Kök nedenler: Warband proje seçimi bütün mesajları NaturalDesktopTask'a
-gönderiyordu; normal sohbet runtime'ları da dosya/komut araçlarını devralabiliyordu.
 İzin seçicisinin Full olması ayrıca selamlaşmayı bile yazma görevi yapabiliyordu.
 
 ## Yeni davranış
 
-- `Merhaba`, `Warband hakkında ne düşünüyorsun?`, `NCO nasıl çalışıyor?`,
-  `Nasıl test edebiliriz?`: araçsız sohbet. Proje seçimi bunu işlem yapmaz.
+- Proje seçimi bunu işlem yapmaz.
 - `Kaynakları incele`, `Modu test et`, `Dosyayı güncelle`: gerçek görev.
-  Warband görevleri yine UM köprüsüne, masaüstü görevleri mevcut onay akışına gider.
 - Aktif görevde `Devam et` / `Durdur`: mevcut görev yönetimi. Aktif görev yokken
   belirsiz devam mesajı kendi kendine yeni bir işlem başlatmaz.
 - `Araç kullanma, sadece sohbet edelim`: aktif bilgisayar görevini durdurur;
@@ -43,7 +39,7 @@ Yerel, muhafazakâr niyet kuralları ekstra model çağrısı eklemez. Her doğa
 ifadesini kusursuz anlayacağı garanti edilmez; belirsiz ifadeler araçsız kalır.
 İşlem istendiğinde açık nesne+eylem kullanın (`logları incele`, `testi çalıştır`).
 CLI açılış/ağ/model gecikmesi tamamen ortadan kalkmaz; FPS veya sabit hız artışı
-iddia edilmez. ASTER kaynakları, kayıtları ve oyun süreçleri bu testte değişmez.
+iddia edilmez.
 
 ## Teslim durumu
 
@@ -66,8 +62,6 @@ iddia edilmez. ASTER kaynakları, kayıtları ve oyun süreçleri bu testte değ
   Kopyalama anında korunan veri dosyalarının tamamı byte-identical. Açılıştan
   sonra sohbet, proje, memory, .env ve mobile_access dosyaları hâlâ eşleşiyor;
   yalnız çalışma/açılış logları beklendiği gibi değişti.
-- Yeni EXE açıldı; UIA ile pencere, eski sohbet geçmişi, seçili ASTER projesi,
-  Gemini 3.8 Flash High / GPT-6-Sol Medium seçimleri ve Normal sohbet durumu
-  yüklendikten sonra gözlendi (22:47). Ana sohbetten
+- Ana sohbetten
   gönderilmiş uçtan uca yeni mesaj kabulü henüz **NOT TESTED**; gerçek CLI
   yanıt testiyle veya UIA açılış gözlemiyle karıştırılmamalıdır.

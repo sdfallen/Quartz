@@ -148,8 +148,7 @@ Yerelde `labs/claude-handoff/notion-tools-ui/` altında duruyor.
    task_id/terminal koruması kalır.
 3. **İzin kartı (`pollNaturalTask`):** Notion araç isteği mevcut izin akışıyla
    gelecekse karta araç adı, kapsam ve "Notion istiyor; yürüten: X" satırı
-   eklenmeli. Yeni API icat edilmemeli. **Karar gerekli:** Tam Yetki şu an
-   warband/elevation dışındaki kapsamları otomatik onaylıyor. Bulut ajanının yan
+   eklenmeli. Yeni API icat edilmemeli. Bulut ajanının yan
    etkili araç isteklerinin otomatik onaylanıp onaylanmayacağı kullanıcı ve Codex
    tarafından açıkça seçilmeli. UI bunu kendisi değiştirmez.
 4. **Stop:** Aktif Notion aracı yerel işlem yürütürken `desktop_task_status`

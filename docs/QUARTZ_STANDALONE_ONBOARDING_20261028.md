@@ -33,7 +33,7 @@ Kanıt kökü: `C:\Users\LENAVO\.codex\backups\quartz-onboarding-20261028`.
 - `tests/test_onboarding.py`: tek sağlayıcı, yanlış anahtarda sıfır kayıt, metadata koruma, yazma hatasında rollback, anahtarın argv'ye sızmaması, Gemini protokolü ve Desktop'sız fallback.
 - Gömülü JS sözdizimi kontrolü PASS. Gerçek API anahtarı/hesap girişini tamamlama ve yeni Gemini backend ile ücret/kota tüketen model görevi bu test kapsamında yapılmadı.
 
-Paket ve arayüz kabul durumu ayrıca teslim makbuzuyla ilişkilendirilmelidir. Önceki kullanıcı kaynak değişiklikleri, Antigravity'nin düşük donanım çalışması ve mevcut kullanıcı verileri korunur. ASTER/Warband'a dokunulmadı.
+Paket ve arayüz kabul durumu ayrıca teslim makbuzuyla ilişkilendirilmelidir. Önceki kullanıcı kaynak değişiklikleri, Antigravity'nin düşük donanım çalışması ve mevcut kullanıcı verileri korunur.
 
 İlk iki paket kontrolü yalnız `main.py` için kaynak farkı bildirdi: paralel değişiklik ve analiz sırasında eklenen son oturum kontrolü derleme önbelleğinde eski kalmıştı. Bu paketler teslim edilmedi. `source-freeze.json` sonrası yeni bir temiz PyInstaller çalışma klasörüyle paket doğrulaması yenilendi; `build-clean.log` ve son paket makbuzu esas alınmalıdır.
 

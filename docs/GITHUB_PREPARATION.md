@@ -19,7 +19,6 @@ olmalıdır. `--mirror` / `--all` kullanılmamalıdır.
 
 Kullanıcı verileri, anahtarlar, `labs/`, ekran kayıtları, loglar, yerel
 veritabanları ve EXE çıktıları Git dışında bırakıldı. Hiçbiri silinmedi.
-Warband, kayıtlar ve çalışan Quartz paketi değiştirilmedi.
 
 ## Hazırlananlar
 

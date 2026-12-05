@@ -76,14 +76,14 @@ JAVASCRIPT = r"""  let desktopView={code:'normal',stop_ref:null};
     }
     const panel=document.createElement('section');panel.className='coordination-card';panel.dataset.naturalPermission=pending.id;panel.dataset.cardKey=cardKey;
     panel.setAttribute('aria-label','Görev için uygulama izni');
-    const title=document.createElement('strong');title.textContent=pending.kind==='warband'?'Warband görev izni gerekiyor':'Uygulama izni gerekiyor';
+    const title=document.createElement('strong');title.textContent=pending.kind==='warband'?'Korunan proje için görev izni gerekiyor':'Uygulama izni gerekiyor';
     const reason=document.createElement('p');reason.textContent=pending.reason;
     const summary=document.createElement('p');
     summary.textContent=`${pending.operator==='codex'?'Codex':'Gemini'} yalnız ${pending.targets.map(t=>t.title).join(', ')||'onaylı günlüklerde'} çalışacak. `+
       (pending.logs.length?`Salt okunur günlükler: ${pending.logs.join(', ')}. `:'')+
       'Süre bitince veya Durdur ile erişim bırakılır. Yeni kapsam ayrıca sorulur.';
     if(pending.kind==='warband') {
-      const labels={inspect:'Kaynak, RGL ve test kanıtlarını inceleme',develop:'UM yedeği ardından kaynak düzeltme ve resmî derleme',play:'Gerçek oyun kontrolü ve geçici Standard150 ortak ayarı'};
+      const labels={inspect:'Kaynak, RGL ve test kanıtlarını inceleme',develop:'Proje yedeği ardından kaynak düzeltme ve resmî derleme',play:'Gerçek oyun kontrolü ve geçici Standard150 ortak ayarı'};
       summary.textContent=(pending.capabilities||[]).map(c=>labels[c]||c).join(' · ')+'. Orijinal kayıtlar yazmaya karşı kilitlenir. İkinci ajan salt okunur inceleme yapar. Durdur girdiyi bırakır; açık oyun kapanana kadar ayar geri yükleme izleyicisi sürer.';
     }
     const details=document.createElement('details');const label=document.createElement('summary');label.textContent='İzin kapsamı ve teknik ayrıntılar';

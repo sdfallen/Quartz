@@ -5,7 +5,7 @@ Kullanıcı kararı: izinli görevde başka pencereye odak geçmesi tek başına
 ## Değişiklik
 
 - `core/desktop_agents.py`: eski görev giriş yolu da persistent_control kullanıyor. Ajanın "odak değişince tekrar deneme" talimatı kaldırıldı.
-- `core/natural_desktop.py`: onaylanmış masaüstü kapsamı odak kurtarmayı kullanıyor; UM/Warband yolu değiştirilmedi. Yeni görüntüye göre devam etme talimatı eklendi.
+- Yeni görüntüye göre devam etme talimatı eklendi.
 - `core/desktop_broker.py`: odağı kaybeden doğru pencere yeniden doğrulanıp bir kez öne alınır. Eski snapshot geçersiz kılınır. Eski snapshot ile gelen eylem uygulanmadan yeni gözlem döndürülür (`action_skipped=true`). Ajan yeni görüntüye göre sonraki eylemi seçer.
 - Odak alma başarısızlığı artık yutulmuyor. Girdi gönderilmeden açıklayıcı hata döner; yetkili görev açık kalır. Sonsuz odak döngüsü yoktur.
 - Pencere kimliği değişirse, süre dolarsa veya Stop kullanılırsa yeniden kontrol başlamaz. Kilitli oturuma girdi gönderilmez.
@@ -22,7 +22,7 @@ Canlı eski Quartz UIA ekranında `blocked: foreground changed (user takeover)` 
 
 Önceki dosyalar: `C:\Users\LENAVO\.codex\backups\quartz-focus-recovery-20261027\before-*.zip`. Ek olarak önceki NaturalTask testi ayrı yedeklendi.
 
-Kullanıcının önceki kaynak değişiklikleri geri alınmadı. ASTER, kayıtlar, sistem ayarları ve güvenlik yapılandırması değiştirilmedi. Açık Quartz zorla kapatılmadı. Staged paket kurulu paket değildir; devreye alma sonucu deployment receipt ile ayrıca doğrulanmalıdır.
+Kullanıcının önceki kaynak değişiklikleri geri alınmadı. Açık Quartz zorla kapatılmadı. Staged paket kurulu paket değildir; devreye alma sonucu deployment receipt ile ayrıca doğrulanmalıdır.
 
 ## Devreye alma sonucu
 
