@@ -33,5 +33,5 @@ Canlı model istekleri araç çağırmadan, dosya/komut kullanmadan yalnız test
 - Mevcut kullanıcı uygulaması kapatılmadı. Test sonu aktif görev completed; çalışan kullanıcı uygulaması açık bırakıldı.
 - Uygulama normal sohbet/run kayıtları oluşturabilir. Antigravity inceleme modu OS düzeyinde mutlak salt-okunurluk garantisi değildir.
 - Bu oturumda gerçek modelle proje dosyası yazma veya tam-yetki görevi çalıştırılmadı. Yazıcı kilidi/checkpoint/geri okuma testleri regresyon kapsamındadır; bu sonuçlar gerçek modelin dosya düzenleme kabulü yerine geçmez.
-- Warband başlatılmadı veya mod/kayıt dosyaları değiştirilmedi. Registry, Overlay, sürücü, izin ya da model ayarları değiştirilmedi.
+- Registry, Overlay, sürücü, izin ya da model ayarları değiştirilmedi.
 - Sonuç temel bağlantı, grup mesaj akışı ve onay kapısının canlı doğrulamasıdır; uzun süreli ortak geliştirme, sistem izolasyonu veya bütün proje iş akışlarının kabulü değildir.

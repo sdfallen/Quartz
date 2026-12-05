@@ -135,8 +135,7 @@ All copied local data files matched their originals. The updated GUI was not
 started automatically; this delivery receipt is BUILT/protocol evidence only.
 
 Source .env, memory and conversation hashes remained unchanged during tests.
-Fixtures stored their own histories/databases. No Warband launch, ASTER edit,
-save write, UM bypass, model replacement, API-key change or public upload.
+Fixtures stored their own histories/databases.
 
 Next acceptance: when Windows observation works again, use the real updated
 Quartz UI to select the disposable target, grant consent and separately test

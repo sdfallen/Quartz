@@ -96,7 +96,6 @@ doğrudan karşılaştırılmaz ve yerel görev süresini uzatamaz.
 - Mevcut Codex/Antigravity, sohbet geçmişi, Q teması ve animasyon tercihleri korunur.
   Tam yetki Windows yönetici yetkisi değildir. IPC auth, scope, taze gözlem,
   tek operatör, checkpoint ve Stop atlanmaz.
-- Kullanıcı verileri/tokenlar/.env/ekran kanıtı Git'e konmaz; ASTER'e dokunulmaz.
 
 Her teslim: commit SHA, değişen dosyalar, komutlar/gerçek sonuçlar, LIVE kapsamı,
 bilinen engeller, integration request ve gerekiyorsa geri alma yolu içerir.

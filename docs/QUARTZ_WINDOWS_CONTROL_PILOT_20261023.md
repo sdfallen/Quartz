@@ -48,8 +48,7 @@ not establish a general Quartz DPI bug.
   not a successful pixel acceptance.
 - The already-running packaged Quartz process was not restarted or replaced.
   Therefore these source changes are **not yet deployed** to the packaged app.
-- No ASTER, Warband, saved games, system settings or provider credentials were
-  touched. The broad upstream MCP service was not exposed to either agent.
+- The broad upstream MCP service was not exposed to either agent.
 
 ## Next acceptance gate
 

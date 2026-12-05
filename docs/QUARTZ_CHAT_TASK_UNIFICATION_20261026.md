@@ -25,8 +25,7 @@ ve bazı doğrudan UI komutları dosya/araçsız sohbet yoluna düşebiliyordu.
   görüntüsü isteme aynı görev sınıflandırıcısını kullanır.
 - Alıntı/kod örnekleri komut olarak yürütülmez; açık araç kullanmama talimatı
   korunur. Normal sohbet araçlı göreve dönüştürülmez.
-- Masaüstü ve Warband görevleri doğrudan mevcut `NaturalDesktopTask` yoluna
-  gider. Normal sohbetin eski `coordination_prepare` formuna düşmesi kaldırıldı.
+- Normal sohbetin eski `coordination_prepare` formuna düşmesi kaldırıldı.
 - Kaynak/dosya işleri mevcut checkpoint ve dosya izinli CLI yolunda kalır.
 - Aynı sohbetteki ek görev talimatı etkin göreve iletilir; Durdur erişimi bırakır.
   Başka sohbetin operatörüne sessizce talimat gönderilmez.
@@ -61,8 +60,7 @@ Paket/teslim kanıtları için ayrılmış klasör:
 `C:\Users\LENAVO\.codex\backups\quartz-chat-package-20261026`.
 
 Kullanıcı sohbetleri, kayıtlı model seçimleri, Q ikonu, Squad, proje verileri ve
-eski dağıtım korunarak teslim edilir. ASTER/Warband kaynakları ve kayıtları bu
-görevde açılmadı/değiştirilmedi. API anahtarı veya hesap yapılandırması değiştirilmedi.
+eski dağıtım korunarak teslim edilir. API anahtarı veya hesap yapılandırması değiştirilmedi.
 
 Kısa kullanım: Ana sohbete `Codex, masaüstünü incelermisin?` veya
 `Codex, açık test uygulamasını incele. Gemini, test loglarını kontrol et.` yazın.

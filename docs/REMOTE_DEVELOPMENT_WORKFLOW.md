@@ -43,4 +43,4 @@ yerine geçmez.
 - NOT TESTED / BLOCKED alanları ve yerel kabul adımları.
 
 Özel güvenlik bulguları public PR'a ayrıntılı exploit veya gerçek veriyle yazılmaz;
-`SECURITY.md` izlenir. ASTER resmen rafa kaldırılmıştır.
+`SECURITY.md` izlenir.

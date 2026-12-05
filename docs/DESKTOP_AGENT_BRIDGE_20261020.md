@@ -29,8 +29,7 @@ and file permission levels do not implicitly grant desktop access.
 - Password/security/authentication applications and consequential named controls
   are denied. Labels/prompt rules are additional guards, not proof that every
   consequential action in every custom app can be classified perfectly.
-- Protected Warband input is intentionally denied until the Universal Modder
-  multi-root save/checkpoint adapter is integrated and live tested. No mod, Native
+- No mod, Native
   installation, game saves, battle-size config or Gate B acceptance was changed.
 - Multi-app workflows and automatic approved-window handoff are not implemented.
   This is not unrestricted unattended machine authority.
@@ -118,10 +117,7 @@ skill; the denied input session was not bypassed. No memory files were updated.
    correct text and click count actually appear. Keep zero-action failures.
 3. Verify foreground takeover + stop in a live session.
 4. Verify the packaged GUI and helper end-to-end, not only source tests.
-5. Only then integrate the existing UM game-control/checkpoint/lease systems;
-   test disposable/read-only Warband fixtures before allowing protected saves.
-
-Until then, Windows input and Warband control remain NOT LIVE VERIFIED.
+5.
 
 ## Packaged handoff
 

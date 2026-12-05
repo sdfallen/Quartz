@@ -67,6 +67,3 @@ kez gönderse dahi host aktif görevi korur. Güncel GUI ile entegrasyonda norma
 onay, yinelenen kart, kapsam genişlemesi ve kullanıcı Stop'u gerçek paket
 üzerinde gözlenmeli. Uzak ajan çalışmaları tamamlanınca birleşik paket ayrı
 staging dizininde oluşturulmalı.
-
-ASTER/Warband, kullanıcı verileri, hesaplar, kurulu paket ve performans modülleri
-bu değişiklikte düzenlenmedi.

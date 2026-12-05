@@ -69,7 +69,7 @@ Watcher'ın beklenmeyen OS/izleme hatasında sahiplik korunur; otomatik olarak
 writer/grant diriltilmez. Böyle bir belirsizlikte manuel recovery audit'i
 gerekebilir. Tüm mimari ve bütün cleanup/restart edge-case'leri tamamlandı
 denmez. P1 ortak task/run/Stop sözleşmesi, servis sahipliği ve kapanış
-kompozisyonu sonraki dar dilimlerdir. ASTER ve Notion ajanı açılmadı.
+kompozisyonu sonraki dar dilimlerdir.
 
 Bu rapor paket/live sonucu gelene kadar SOURCE/TESTED kabulüdür. Eski
 Notion'sız kurulum veya kullanıcı verisi bu kaynak incelemesinde değiştirilmedi.

@@ -5,7 +5,7 @@ Kullanıcı isteği: ana sohbetteki görev, kullanıcı Durdur'a basana kadar s�
 
 ## Kaldırılan sınırlar (ana sohbet görevi)
 
-- Görev süresi: normalde 15 dakika, ASTER profilinde 30 dakika. `expires_at` artık `None`.
+- `expires_at` artık `None`.
 - Oturum süresi: 30 dakikalık giriş kiralaması artık görev canlıyken `_watch` tarafından yenilenir.
 - Eylem bütçesi: oturum başına 100 eylem sürekli oturumda uygulanmaz.
 - Antigravity tur süresi: 15 dakikadan 1440 dakikaya çıktı. Bu kod yolunda Codex'e süre verilmiyor.
@@ -15,7 +15,7 @@ Kullanıcı isteği: ana sohbetteki görev, kullanıcı Durdur'a basana kadar s�
 - Durdur, UAC, taze gözlem, pencere kimliği, tek operatör ve kilit ekranı denetimleri değişmedi.
 - Bearer yine kısa ömürlüdür: sahibi yenilemezse en geç 30 dakikada düşer. `renew()` bitmiş oturumu
   canlandırmaz ve yeni yetki vermez.
-- Warband oyun penceresi sınırlı, süreksiz oturumda kalır (30 dakika, 100 eylem). Süre artık görev
+- Süre artık görev
   başlangıcından değil, oturum izninden sayılır.
 - Kullanıcının süre seçtiği onaylı pencere/log görevi (`chat_coordination`, 30–900 saniye) değişmedi.
 

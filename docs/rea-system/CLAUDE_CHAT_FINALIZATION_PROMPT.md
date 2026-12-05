@@ -60,7 +60,7 @@ Baseline'daki “coordinate input geometry is unavailable”, RootWebArea'da kal
 
 ## Koruma
 
-Kullanıcının full tercihi, model/CLI oturumları, sohbetler, Q arayüzü, Squad, IPC kimlik doğrulaması, Broker scope, Stop ve checkpoint korunacak. API anahtarlı ücretli yapıya sessiz geçme. `.env`/auth/cookie/geçmişi kaynak paketine alma. ASTER ve `C:\WarbandIsland` tamamen kapsam dışı. Notion'ı üçüncü ajan olarak geri açma. Sistem ayarı, güvenlik, Overlay, registry/driver, EXE patch veya injection yok. Kurulu kullanıcının Quartz'ını değiştirme veya aktif oturumunu kapatma. Public push/release yapma. Gerekli dağıtım kararı Codex'in son incelemesinden sonra.
+Kullanıcının full tercihi, model/CLI oturumları, sohbetler, Q arayüzü, Squad, IPC kimlik doğrulaması, Broker scope, Stop ve checkpoint korunacak. API anahtarlı ücretli yapıya sessiz geçme. `.env`/auth/cookie/geçmişi kaynak paketine alma. Notion'ı üçüncü ajan olarak geri açma. Sistem ayarı, güvenlik, Overlay, registry/driver, EXE patch veya injection yok. Kurulu kullanıcının Quartz'ını değiştirme veya aktif oturumunu kapatma. Public push/release yapma. Gerekli dağıtım kararı Codex'in son incelemesinden sonra.
 
 ## Teslim
 

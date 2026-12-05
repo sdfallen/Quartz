@@ -12,4 +12,4 @@ Dosya sahipliği: main.py, quartz_entry.py, gerekirse core/shutdown.py; ilgili p
 
 Testler: stop yeni lazy service yaratmaz; getter-stop yarışı; bir owner exception atınca diğer owner/socket da cleanup; tekrar/simultaneous shutdown; owned root/child kalıntısı; entry normal kapanışında SIGTERM/os._exit yok; backend thread join ve doğru receipt; provider testleri. `tests/test_cooperative_shutdown.py` ve ilgili mevcut runtime/process testlerini kullan. Fake test ile gerçek subprocess smoke'ını ayrı belirt; mevcut kullanıcı uygulaması/sürecini kapatma, üretim EXE deploy etme.
 
-Teslim: ortak SHA, kendi commit SHA, sınırlı patch/bundle, `docs/architecture/ANTIGRAVITY_FINALIZATION_REPORT.md`, test komut/logları, kaynak/derleme/canlı ayrımı, kalan riskler ve rollback. Secret/kullanıcı kaydı ekleme; ASTER/Notion üçüncü ajanı açma, public push yapma. Entegrasyon ve paket kabulü Codex'te.
+Teslim: ortak SHA, kendi commit SHA, sınırlı patch/bundle, `docs/architecture/ANTIGRAVITY_FINALIZATION_REPORT.md`, test komut/logları, kaynak/derleme/canlı ayrımı, kalan riskler ve rollback. Entegrasyon ve paket kabulü Codex'te.

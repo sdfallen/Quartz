@@ -56,8 +56,7 @@ Final package, safe-suite log, code verification and deployment receipt are unde
 The receipt is authoritative for installed EXE hash, original distribution backup,
 and before/after user-data hashes. Deployment refuses a running Quartz process.
 It preserves current installed data, not stale root copies, and keeps the old
-distribution recoverable. No reset/clean, registry/driver/Overlay/security change,
-Warband launch, ASTER write or public upload is part of this work.
+distribution recoverable.
 
 Installed EXE SHA256:
 `21d1404c79bf441612c8a228211d62e1f95fbd1c7e6e86ff39fc87db5242dbb6`.
@@ -69,10 +68,6 @@ root conversations/memory and both .env hashes also remain unchanged. Only
 expected entry/runtime logs grow. New Quartz PID14648 was launched by this test;
 no permission was granted and no fixture/MCP helper remains active. PID is
 historical evidence, not authority to terminate a future process.
-
-Warband remains blocked in the generic desktop bridge: a separate Universal
-Modder protection adapter is still required. This UI change does not make ASTER
-desktop tasks fully accepted.
 
 ## Next acceptance
 

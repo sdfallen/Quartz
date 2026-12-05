@@ -22,7 +22,6 @@ Kullanıcı, 8 Kasım: "Onu da Gemini'ye verelim."
 - Kendi dalında ve worktree'de çalış.
 - GitHub'a push yok.
 - Kullanıcı verisi commit edilmez.
-- ASTER/Warband rafta.
 - Quartz açıkken kurulum yapılmaz.
 
 **Kurulumdan önce:** `core/desktop_mcp.py` değiştiyse `QuartzDesktopMCP.exe`'yi yeniden derle. Antigravity'nin dil sunucusu

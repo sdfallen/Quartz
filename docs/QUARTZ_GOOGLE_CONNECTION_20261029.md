@@ -36,7 +36,7 @@ Kullanıcı Google ajanını kurulu ve bağlı **Antigravity CLI (`agy`)** üzer
 | Gerçek model yanıtı | `QUARTZ_GOOGLE_OK` |
 | Hata | Yok |
 
-Bu kanıt gerçek runtime/model çağrısıdır; paketli ana sohbetten iki ajanlı masaüstü görevinin kabulü değildir. Bu oturumda kullanıcı adına YouTube veya ASTER görevi başlatılmadı.
+Bu kanıt gerçek runtime/model çağrısıdır; paketli ana sohbetten iki ajanlı masaüstü görevinin kabulü değildir.
 
 ## Kaynak değişiklikleri
 
@@ -62,7 +62,7 @@ Kök: `C:\Users\LENAVO\.codex\backups\quartz-gemini-connection-20261029`.
 
 İlk paket kontrolü `main` modülünün son oturum düzeltmesiyle eşleşmediğini gösterdi. Bu paket teslim edilmedi; kaynak sabitlenip yeniden derlendi. Nihai paket kontrolü ve veri karşılaştırması teslim kaydında ayrıca tutulur.
 
-Yeni bağlantı tercihi ve gerekiyorsa uyumsuz model/oturum alanları bilinçli olarak güncellenir. Sohbet metinlerinin korunması ayrıca karşılaştırılır; bu beklenen ayar değişikliği “bütün dosyalar diff0” diye sunulmaz. API anahtarları, ASTER ve oyun kayıtları korunur.
+Yeni bağlantı tercihi ve gerekiyorsa uyumsuz model/oturum alanları bilinçli olarak güncellenir. Sohbet metinlerinin korunması ayrıca karşılaştırılır; bu beklenen ayar değişikliği “bütün dosyalar diff0” diye sunulmaz.
 
 ## Nihai teslim
 

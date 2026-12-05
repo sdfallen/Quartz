@@ -27,7 +27,6 @@ Resmî [app-server](https://learn.chatgpt.com/docs/app-server), [SDK](https://le
 ## Korunan sınırlar ve açık kapsam
 
 - IPC token'ı hâlâ yalnız aynı Quartz sürecinde. Dış `chat_status` denemesi `Unauthorized local IPC request` döndürdü; bu koruma aşılmadı.
-- ASTER/Warband girdi yolu kapalı; Universal Modder adaptörü gerektirir. Bu çalışmada ASTER veya kayıtlarına erişilmedi.
 - Güvenlik/kimlik doğrulama ekranları ve Quartz'ın kendi izin ekranları operatör hedefi olamaz.
 - Yeni akış şu anda açık uygulamaların UI düzeltmeleri ve onaylı proje günlüklerine odaklıdır. Kaynak dosyası düzenleme için mevcut ayrı proje yazma/checkpoint akışı gerekir; yeni masaüstü token'ı dosya yazma yetkisi değildir.
 - Normal sohbet yönlendirmesi amaç belirleyen yerel kurallar kullanır; her belirsiz cümleyi kusursuz anlayan genel model router'ı olduğu iddia edilmiyor.

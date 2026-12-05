@@ -124,8 +124,7 @@ Başka yeni Claude/Gemini dalı incelenmeden birleştirilmedi.
 ## Koruma ve geri alma
 
 Orijinal checkout'un dalı/dirty dosyaları değiştirilmedi. Çalışma ve ölçüm ayrı
-`%USERPROFILE%\.codex\worktrees` altındadır. `.env`, kullanıcı sohbet/ayarları,
-korunan save ve ASTER dosyaları üzerinde işlem yok. Assets/gui/UI/Broker/Native
+`%USERPROFILE%\.codex\worktrees` altındadır. Assets/gui/UI/Broker/Native
 ve runtime dosyalarında başlangıca göre diff0 (Gemini async snapshot istisnası).
 Kullanıcı verilerinde yapılmamış byte-hash denetimi için diff0 iddiası yok.
 Kurulu EXE hash'i gerçek dosyadan tekrar okundu; değişmedi. Push/kurulum yok.

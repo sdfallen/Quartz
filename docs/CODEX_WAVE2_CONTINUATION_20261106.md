@@ -28,5 +28,4 @@ Sıradaki bağımlılıklar:
 - Sonraki paket ancak Claude entegrasyonu incelendikten ve kullanıcı dağıtımı
   onayladıktan sonra; yeni kaynak kurulu paketmiş gibi anlatılmayacak.
 
-Dalga 2 G1–G4 canlı kapanışı **IN PROGRESS**. ASTER/Notion araç ajanı ve yeni
-framework kapsam dışı. USER ACCEPTED veya LIVE VERIFIED yeni iddiası yok.
+Dalga 2 G1–G4 canlı kapanışı **IN PROGRESS**. USER ACCEPTED veya LIVE VERIFIED yeni iddiası yok.

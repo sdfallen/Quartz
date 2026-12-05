@@ -2,7 +2,7 @@
 
 Quartz'ı sistem piramidine oturtuyoruz. Yeni arayüz/özellik tasarlama;
 mevcut ana sohbetin sunum sınırını temizle. Eski Notion görevleri iptal;
-teslimlerini yeniden birleştirme. Notion yalnız dış ortak hafıza. ASTER yok.
+teslimlerini yeniden birleştirme. Notion yalnız dış ortak hafıza.
 
 Başlangıç kaynağı C:\Users\LENAVO\.codex\worktrees\quartz-architecture,
 dal codex/architecture-pyramid-20261101. Ayrı clone/worktree kullan.

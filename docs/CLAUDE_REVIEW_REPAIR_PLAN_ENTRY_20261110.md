@@ -5,7 +5,7 @@
 İncelenen: `core/repair_plan_entry.py`, `core/agent_chat.py`, `main.py` IPC (`c75c5fc..76de570`).
 
 - Önizleme yalnız dosyaları okuyup hash'liyor (`HostUnittestAdapter` kurulumu `_manifest`), Python adayları
-  `shutil.which` ve glob ile; hiçbir süreç başlatılmıyor. Korumalı/Warband proje reddi, tek ajan zorunlu.
+  `shutil.which` ve glob ile; hiçbir süreç başlatılmıyor.
 - Kayıt: `confirm is True`, tek kullanımlık 10 dk `preview_id`, etkin sohbet/proje/kök/ajan/model,
   dosya hash'i ve Python `stat` yeniden denetleniyor; ikinci yakalama yarışı kapatılıyor. Çalışan tur,
   bekleyen worker/Stop ve doğrulanmamış temizlikte önizleme/kayıt/kaldırma reddediliyor.

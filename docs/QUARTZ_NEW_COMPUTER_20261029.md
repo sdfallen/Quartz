@@ -1,7 +1,6 @@
 # Quartz — yeni bilgisayara dağıtım ve ilk bağlantı
 
 29 Ekim 2026. Kapsam: kurulum, CLI hazırlığı, kişisel veriden arındırılmış dağıtım.
-ASTER/Warband ve düşük donanım algoritmaları bu çalışmada değiştirilmedi.
 
 ## Uygulanan akış
 

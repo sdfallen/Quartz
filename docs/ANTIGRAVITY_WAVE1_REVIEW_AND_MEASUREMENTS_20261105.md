@@ -109,7 +109,6 @@ OK
 | Proje Durumu | `squad.exe` | `codex.exe` | `agy.exe` | 10 Dakika Toplamı | Komut Dağılımı |
 |---|---:|---:|---:|---:|---|
 | **Squad Başlatılmış Proje** (`.squad/messages.db` mevcut, örn. varsayılan `squad-pilot`) | **160** | **4** | **6** | **170 alt süreç** | `40× squad --version`, `40× squad agents --json`, `40× squad task list`, `40× squad history`, `2× codex --version`, `2× codex login status`, `2× agy --version`, `2× agy -p /model`, `2× agy models` |
-| **Squad Başlatılmamış / Warband Projesi** (`.squad/messages.db` yok) | **40** | **4** | **6** | **50 alt süreç** | `40× squad --version`, `2× codex --version`, `2× codex login status`, `2× agy --version`, `2× agy -p /model`, `2× agy models` |
 
 ### 3.2. Kök Neden ve Kendi Alanımızdaki (`core/async_snapshot.py`) Küçük Düzeltme
 

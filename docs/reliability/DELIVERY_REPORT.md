@@ -120,5 +120,4 @@ Başlangıç checkpoint'i `CORE_PLAN.md` içinde. Paket staging ve alındı dizi
 `C:/Users/LENAVO/.codex/backups/quartz-reliability-package-20261025/`.
 Eski dağıtım silinmez; ayrı kurtarılabilir dizine taşınır. Kullanıcı sohbeti,
 model ayarları, Q ikonları ve yerel veriler korunur. Antigravity'nin teslim
-alanına yazılmadı. ASTER/Warband, kayıtlar, sistem ayarları ve Overlay kapsam
-dışı tutuldu. Bu geliştirmeler GitHub'a push edilmedi.
+alanına yazılmadı. Bu geliştirmeler GitHub'a push edilmedi.

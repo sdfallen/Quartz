@@ -12,4 +12,4 @@
 - Source native/managed/package relations and real Godot4.7.1 PCK7→7→42 experiment already have evidence; no unnecessary repeat.
 - Last full-suite failure was a defective cmd/ping test fixture, not a production child-cleanup defect. Fixture now uses explicit Python and PID/readiness proof. Final full log is `rea-final-confirmed-suite.log`:1148 cases,0 failures,2 skips.
 - Pending: actual packaged main-chat investigation; isolated real UI diagnosis/fix/retest; accepted dynamic external-tool selection and domain disassembly adapters. These are not secretly complete.
-- Preserve user data, full permission preference, existing chat/CLI/Q/Squad, Stop/window safety, and protected ASTER exclusion. No public push without instruction.
+- No public push without instruction.

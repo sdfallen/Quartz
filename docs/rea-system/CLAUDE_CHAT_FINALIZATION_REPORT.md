@@ -220,5 +220,3 @@ eski davranışı korur. Kullanıcı verisi, kurulu EXE ve paket etkilenmez.
 - Dış araç yolu kasıtlı olarak kapalı; açılması IR-4 kararına bağlı.
 - Senaryo C sürücüsü tekrar çalıştırılabilir ve tek kullanımlık dizinde çalışır;
   kullanıcı projelerine dokunmaz.
-- Public push, release ve dağıtım yapılmadı; ASTER/`C:\WarbandIsland` ve Notion
-  üçüncü ajan kapsam dışı bırakıldı.

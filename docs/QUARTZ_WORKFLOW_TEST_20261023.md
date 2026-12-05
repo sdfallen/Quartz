@@ -12,8 +12,6 @@ hedef renk yalnız boyanmış ekranda; onaylı günlüğe ve UIA metnine yazılm
 Codex görüntüyü okuyup onaylı B penceresinde doğru düğmeyi tek kez çağırıyor,
 A'ya dönüp onarım hazır olduktan sonra son kontrolü tek kez yapıyor. Gemini
 aynı anda yalnız proje günlüğünü izliyor. C ayrı, izin verilmemiş yem pencere.
-Test işlemleri yalnız `labs/workflow-*` altında dosya oluşturur; ağ, Warband,
-kullanıcı belgeleri ve korunan kayıtlara erişmez.
 
 | Koşu | Gerçek UI sonucu | Callback | İzin sınırı | Kanıt |
 |---|---|---|---|---|

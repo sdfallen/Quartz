@@ -2,7 +2,7 @@
 
 Status: **INTEGRATION CANDIDATE; NOT DEPLOYED; packaged investigation acceptance BLOCKED**.
 
-The installed user build remains `de512a5d362bf7bf073a3e32af5ac2d6e8725c27686dabce54edf1a3ddb68d05`. All work took place in the separate `codex/rea-system-codex-20261102` worktree. No public push/release, ASTER access, system setting change, account change or production data migration was performed.
+The installed user build remains `de512a5d362bf7bf073a3e32af5ac2d6e8725c27686dabce54edf1a3ddb68d05`. All work took place in the separate `codex/rea-system-codex-20261102` worktree.
 
 ## Delivery and checkpoint identity
 
@@ -63,4 +63,4 @@ The current diagnostics host connects the builtin parser and evidence memory. Th
 
 ## Next exact work
 
-Close the packaged main-chat acceptance with functioning GUI observation/input, using only the generated `rea-ui-fixture/sample-package.zip`. Then validate an isolated actual application correction and second-task procedure reuse. Add further domain tool adapters only behind current grant, manifest, evidence and Stop contracts. Keep the installed user build unchanged until the relevant acceptance passes. No ASTER, Notion third-agent revival or unrelated framework work.
+Close the packaged main-chat acceptance with functioning GUI observation/input, using only the generated `rea-ui-fixture/sample-package.zip`. Then validate an isolated actual application correction and second-task procedure reuse. Add further domain tool adapters only behind current grant, manifest, evidence and Stop contracts. Keep the installed user build unchanged until the relevant acceptance passes.

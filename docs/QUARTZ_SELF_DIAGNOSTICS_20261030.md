@@ -42,7 +42,7 @@ Windows Store Python, AppData dosyalarını fiziksel cache yolu üzerinden göst
 
 ## Koruma ve kabul sınırı
 
-Dokuz kaynak/kurulu kullanıcı veri dosyası ilk kontrolde diff0. Mevcut çalışma EXE'si ve önceki dağıtım arşivleri korunur. ASTER/Warband'a erişilmedi; model/hesap bağlantıları değiştirilmedi. Düşük donanım algoritmaları Codex tarafından düzenlenmedi.
+Dokuz kaynak/kurulu kullanıcı veri dosyası ilk kontrolde diff0. Mevcut çalışma EXE'si ve önceki dağıtım arşivleri korunur. Düşük donanım algoritmaları Codex tarafından düzenlenmedi.
 
 Frontend kaynak/JS testleri gerçek paketlenmiş sohbet kabulünden ayrıdır. Yeni paket için görsel test, başlat/iptal ve sohbet kartı kabulü ayrıca kaydedilmelidir. Son build/paket kontrolü aynı kanıt kökündeki `build.log` ve teslim makbuzuna bağlanır.
 

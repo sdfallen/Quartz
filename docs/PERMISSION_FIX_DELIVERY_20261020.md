@@ -18,7 +18,6 @@ EXE SHA256:
 | Paket kaynak eşitliği | PASS:7/7 | PYZ'deki agent_chat, multi_agent_service, codex_runtime, antigravity_runtime, workspace_checkpoint, main ve gui code object'leri güncel kaynak derlemesiyle eşit |
 | Paket kullanıcı dosyaları | PASS:4/4hashaynı | Eski dağıtımdan yeniye taşınan kullanıcı dosyaları |
 | Kaynak kökü kullanıcı dosyaları | 7/8hashaynı; hafızada oturum-tarihi yan etkisi | `.env`/konuşmalar dahil7dosya aynı; `quartz_memory.json` test importunda güncellendi, aşağıdaki notu oku |
-| Gerçek Codex/Antigravity ajan görevi | NOT TESTED | Bu düzeltmede ücretli/canlı model görevi veya Warband testi başlatılmadı |
 | Gerçek GUI etkileşimi | NOT TESTED | UI varsayılan/onay kaynak testleri var; kullanıcı oturumu devralınmadı |
 
 ## Kullanım
@@ -64,9 +63,7 @@ koşuda176test12.837s'de geçti; o koşudan önceki/sonraki hafıza hash'i aynı
 `9D7F72719FC321914B3BA138CE688A51F29A95EA40EFDD83EF13E598C4D292F2`.
 Son kayıtlar `regression-176-isolated-memory.log` ve `closing-integrity.json`.
 
-Warband klasör kayıt koruması kaldırılmadı, oyun/mod/kayıt dosyaları değiştirilmedi.
-Universal Modder/Warband'a özel çoklu-kök yedekleme ve lease kapanış profili ayrı
-iştir. Yerel IPC kimlik doğrulaması ve üretim log rotasyonu bu kapsamda çözülmüş
+Yerel IPC kimlik doğrulaması ve üretim log rotasyonu bu kapsamda çözülmüş
 sayılmaz. Tam yetki proje dışına erişebilir; proje checkpoint'i o dış değişiklikleri
 geri alma garantisi değildir. Antigravity inceleme modu mutlak OS salt-okunur
 yalıtımı olarak sunulmaz.

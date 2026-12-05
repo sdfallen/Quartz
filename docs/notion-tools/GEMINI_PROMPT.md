@@ -45,4 +45,4 @@ Diğer üretim dosyaları salt okunur; runtime değişikliği gerekiyorsa integr
 request ver. Gerçek Notion testi yapamıyorsan mock'u canlı başarı gösterme.
 Hedefli testleri çalıştır, güvenli test paketini mümkünse çalıştır. Commit SHA,
 kanıt, gerçek komut sonuçları, sınırlamalar ve entegrasyon örneğiyle teslim et.
-PR açılabilir; merge/deploy yapma. ASTER ve kullanıcı verilerine dokunma.
+PR açılabilir; merge/deploy yapma.

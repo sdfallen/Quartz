@@ -5,8 +5,7 @@
 Kurulu uygulamada seçim `Tam Yetki` görünmesine rağmen son iki görev girişimi
 `conversation_only` yolundan çalışmıştı. Gerçek kullanıcı mesajlarındaki
 `kontrol edin` ve `başlayın`, niyet sınıflandırıcısının eylem kalıplarında yoktu.
-Bu yol bilerek araçları ve yazma izinlerini kapatıyordu. Yanıtlar tamamlanmış,
-`natural_task` boştu; masaüstü/Universal Modder görevi hiç başlamamıştı.
+Bu yol bilerek araçları ve yazma izinlerini kapatıyordu.
 
 Bu bulgu, Natural akışının her zaman seçili dosya yetkisiyle çalışması gerektiği
 anlamına gelmez. Natural, salt okunur CLI içinde kapsamı onaylanmış MCP araçları
@@ -65,8 +64,7 @@ Paket ve veri koruma makbuzu:
 
 Kullanıcı yalnız boşta yeniden başlatmaya izin verdi. Son Codex/Antigravity
 mesajlarının `completed` olduğu ve UI'da `Normal sohbet` durumu görüldükten sonra
-Quartz normal Alt+F4 ile kapatıldı. Sohbet dosyası kapanışta değişmedi. ASTER,
-Warband ve kayıtları üzerinde işlem yapılmadı. Harici API anahtarına geçilmedi.
+Quartz normal Alt+F4 ile kapatıldı. Sohbet dosyası kapanışta değişmedi. Harici API anahtarına geçilmedi.
 
 Kısa kullanıcı kontrolü: İstenen dosya modunu seçip `Yetkileriniz nedir?` yazın;
 Quartz seçimi göstermeli. Ardından somut dosya görevini verin. Masaüstü/UM işi

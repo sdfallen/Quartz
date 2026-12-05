@@ -18,7 +18,7 @@ $package = (Resolve-Path -LiteralPath $PackageDir).Path
 if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw 'Geçersiz sürüm.' }
 if (-not $OutputDir) { $OutputDir = Join-Path $root "dist\releases\Quartz-$Version" }
 $output = [System.IO.Path]::GetFullPath($OutputDir)
-if (Test-Path -LiteralPath (Join-Path $output "QuartzSetup-$Version.exe")) { throw 'Mevcut setup üzerine yazılmaz.' }
+if (Test-Path -LiteralPath (Join-Path $output "SpeSSetup-$Version.exe")) { throw 'Mevcut setup üzerine yazılmaz.' }
 $app = Join-Path $package 'Quartz.exe'
 if (-not (Test-Path -LiteralPath $app)) {
     throw 'Quartz.exe bulunamadı. Önce build.py çalıştırılmalı.'
@@ -32,4 +32,4 @@ try {
     & $compiler "/DPackageDir=$package" "/DReleaseOutput=$output" "/DMyAppVersion=$Version" (Join-Path $root 'installer\Quartz.iss')
 } finally { Pop-Location }
 if ($LASTEXITCODE -ne 0) { throw "Kurulum derlemesi başarısız: $LASTEXITCODE" }
-Write-Host "Hazır: $output\QuartzSetup-$Version.exe"
+Write-Host "Hazır: $output\SpeSSetup-$Version.exe"

@@ -40,6 +40,6 @@ Antigravity dosyaları incelenmeden değiştirilmeyecek veya commit'e alınmayac
 
 Başlangıç checkpoint'i:
 `C:/Users/LENAVO/.codex/backups/quartz-reliability-architecture-20261025/agent-1792881003-e8c562d728fa41d7aca0459e5647090f.zip`.
-Başlangıç kaynak commit'i `36a2d9e`. ASTER/Warband ve kayıtlar kapsam dışı.
+Başlangıç kaynak commit'i `36a2d9e`.
 Çalışan Quartz görevi kontrol edilmeden kapatılmayacak. Paket değişikliği ayrı
 staging ve veri hash denetiminden sonra yapılacak.

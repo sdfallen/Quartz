@@ -2,7 +2,7 @@
 
 Quartz sistem piramidi: sen provider/runtime ve süreç katmanının sahibisin.
 Yeni optimizasyon veya framework listesi değil, mevcut sistemin güvenilir
-yaşam döngüsünü istiyoruz. Notion ajanı ve ASTER kapsam dışı.
+yaşam döngüsünü istiyoruz.
 
 Kaynak C:\Users\LENAVO\.codex\worktrees\quartz-architecture,
 dal codex/architecture-pyramid-20261101. Ayrı worktree/branch kullan.

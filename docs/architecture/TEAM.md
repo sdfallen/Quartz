@@ -39,7 +39,7 @@ yapılır; source/test/live kabulü olmayan geniş rewrite başlatılmaz.
 7. Kaynak/scope/Stop/özgün kullanıcı verilerinde regresyon olursa birleşim durur.
 
 Son birleştirme ve dağıtım yalnız Codex'te. Her ajan bağımsız şekilde paket
-dağıtmaz. Notion Worker/model/UI işi ve ASTER bu kapsamın dışındadır.
+dağıtmaz.
 
 ## İlk güvenilir dikey akış
 

@@ -45,7 +45,6 @@ graph TD
         AgentChat -->|squad messaging| SquadAdapter[core/squad_adapter.py]
         NatDesktop -->|squad task ack/msg| SquadAdapter
         AgentChat -->|pre-write git/zip| Checkpoint[core/workspace_checkpoint.py]
-        NatDesktop -->|save/config locks| WarbandWS[core/warband_workspace.py]
     end
 ```
 

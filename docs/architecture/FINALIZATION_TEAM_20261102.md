@@ -52,7 +52,7 @@ Her ajan kendi raporunu ve yeni ilgili testlerini yazabilir. Ortak `PYRAMID.md`,
 
 ## Kapsam dışı / korunacaklar
 
-ASTER ve `C:\WarbandIsland`, kullanıcı kayıtları, Notion üçüncü ajan/Worker, yeni UI tasarımı, yeni WSE2/runtime ve kamuya yayın bu görevin dışında. Notion ortak hafıza olarak kalır. Tek `full` kullanıcı tercihi korunur; broker kapsamı, native onay, UAC, Stop ve taze gözlem kontrolleri kaldırılmaz. `.env`, token, cookie, özel geçmiş veya kullanıcı verisi delivery/bundle içeriğine eklenmez. Secret depolama/onboarding sağlayıcı migration'ı bu sahiplik diliminde kendiliğinden açılmaz; somut bulgu varsa raporlanır.
+Notion ortak hafıza olarak kalır. Tek `full` kullanıcı tercihi korunur; broker kapsamı, native onay, UAC, Stop ve taze gözlem kontrolleri kaldırılmaz. `.env`, token, cookie, özel geçmiş veya kullanıcı verisi delivery/bundle içeriğine eklenmez. Secret depolama/onboarding sağlayıcı migration'ı bu sahiplik diliminde kendiliğinden açılmaz; somut bulgu varsa raporlanır.
 
 ## Teslim standardı
 

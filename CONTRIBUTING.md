@@ -10,8 +10,7 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 ```
 
-Küçük, tek amaçlı bir dal kullanın. ASTER/Warband varlıklarını, kullanıcı
-kayıtlarını veya Universal Modder kurulumunu SpeS deposuna eklemeyin.
+Küçük, tek amaçlı bir dal kullanın. Kullanıcı kayıtlarını veya harici proje dosyalarını depoya eklemeyin.
 
 ## Zorunlu kontroller
 

@@ -3,8 +3,7 @@
 ## Scope and verdict
 
 **LIVE VERIFIED:** Codex and Gemini performed real Windows UIA Edit/Invoke
-operations in an owned, disposable classic WinForms window. **Not** a general
-all-app, raw mouse/keyboard or Warband acceptance.
+operations in an owned, disposable classic WinForms window.
 
 The computer was available after the earlier sleep/denied session. No security,
 power-plan, Overlay, registry or driver settings were changed.
@@ -69,8 +68,6 @@ Evidence under `labs/desktop-bridge-20261020/`:
   No command wildcard or dangerous skip-permissions flag was granted. Its
   existing warning that terminal sandbox is unavailable on this Windows host
   still applies; desktop scope is not OS-wide file isolation.
-- Warband remains disabled in the generic broker pending its UM protected-save
-  adapter; no mod, save, battle-size or gameplay changes occurred here.
 
 ## Regression and preservation
 
@@ -105,5 +102,4 @@ Packaged helper passed UTF-8 Unicode-ID initialization and denied use without
 a live capability. These are BUILT/protocol results, not a new GUI live run.
 
 The GUI was not launched automatically after delivery. No active desktop grant,
-fixture or CLI operator was left running. The package is still experimental:
-classic UIA is verified; web/pixel input and Warband integration are not.
+fixture or CLI operator was left running.

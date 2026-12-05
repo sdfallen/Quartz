@@ -32,7 +32,6 @@ Mock Popen ile ölçüm (gerçek süreç oluşturulmadı, izleyici 5 turda kesil
 
 - `core/codex_runtime.py`, `core/antigravity_runtime.py`: iptal ve zaman aşımı.
 - `core/rea_adapter.py`: iptal, çıktı sınırı ve son tarih.
-- `core/warband_workspace.py`: rafa kaldırılmış legacy kod; değiştirilmemeli.
 
 ## Önerilen küçük sözleşme
 

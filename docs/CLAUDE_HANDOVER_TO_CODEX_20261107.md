@@ -28,7 +28,7 @@ Gece dalı `claude/night-fixes-20261107`:
 
 | Commit | Ne |
 |---|---|
-| `2647174` | ASTER rafa kalktığı için ASTER sohbetindeki masaüstü görevi artık Universal Modder profilini açmaz (4–7 Kasım'daki tüm görevler açıyordu; Tam Yetki bu yüzden kartları otomatik onaylamıyordu). |
+|
 | `904644b` | `task_context` içinde `squad_task_id`; operatör girdi adımından sonra kısa rapor gönderir. |
 | `8580cbf` | Duraklamış görevin `task-state.json` dosyası bitişte son durumu yazar. |
 | `1172889` | Codex ve Gemini'ye ayrı eleştirel karakter; grup tur 2'de sahte uzlaşma yerine `[DURUM]` (uzlaşılan / açık anlaşmazlık). |

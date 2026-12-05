@@ -115,5 +115,4 @@ yapılmadı.
   runtime eklenmedi. Mevcut adaptörler ortak grant veto ve sonuç sözleşmesiyle
   korunur; doğrulanmış iş akışları bir kerede yeniden yazılmaz.
 
-ASTER/Warband, kayıtlar, Overlay, registry/sürücü/güvenlik ayarları ve mevcut
-kullanıcı model seçimi bu geliştirmede değiştirilmeyecek. GitHub push yok.
+GitHub push yok.
